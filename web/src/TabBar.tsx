@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { folderName, type Session } from './api'
+import { Icon } from './Icon'
 import { SessionLabel } from './SessionLabel'
 
 type Props = {
@@ -31,7 +32,7 @@ export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, on
 
   return (
     <header className="bar">
-      <button className="back" onClick={onBack} aria-label={`Back to projects from ${project}`}><i>‹</i><span>{project}</span></button>
+      <button className="back" onClick={onBack} aria-label={`Back to projects from ${project}`}><Icon name="back" /><span>{project}</span></button>
       <strong className="where">{project}</strong>
       <nav ref={bar} className="tabs" aria-label={`Sessions in ${project}`}>
         {tabs.map((tab) => {
@@ -41,13 +42,13 @@ export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, on
               <button aria-current={isCurrent} onClick={() => !isCurrent && onSwitch(tab.name)}>
                 <SessionLabel session={tab} harnessName={harnessName(tab.harness)} />
               </button>
-              {isCurrent && <button className="stop" aria-label={`Stop ${agent}`} onClick={() => confirm(`Stop ${agent} in ${project}?`) && onStop()}>×</button>}
+              {isCurrent && <button className="stop" aria-label={`Stop ${agent}`} onClick={() => confirm(`Stop ${agent} in ${project}?`) && onStop()}><Icon name="close" /></button>}
             </div>
           )
         })}
       </nav>
-      <button className="quiet add" onClick={onAdd} aria-label={`New session in ${project}`}>+</button>
-      {onSplit && <button className="quiet" onClick={onSplit}>Split</button>}
+      <button className="square" onClick={onAdd} aria-label={`New session in ${project}`}><Icon name="add" /></button>
+      {onSplit && <button className="quiet" onClick={onSplit}><Icon name="split" />Split</button>}
       {onHide && <button className="quiet" onClick={onHide}>Hide</button>}
     </header>
   )

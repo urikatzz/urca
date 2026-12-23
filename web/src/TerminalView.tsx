@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from './api'
 import type { Status } from './connection'
+import { Icon } from './Icon'
 import { Screen } from './screen'
 
 const KEYS: { label: string; name: string; data: string }[] = [
@@ -26,6 +27,7 @@ type Props = {
 
 export function TerminalView({ session, harnessName, children }: Props) {
   const holder = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const screen = useRef<Screen>(null)
   const sending = useRef<string>(null)
   const [status, setStatus] = useState<Status>('connecting')
@@ -46,6 +48,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
     const current = new Screen(element, session.name, {
       status: setStatus,
       atBottom: setAtBottom,
+      tap: () => box.current?.focus(),
       error: (message) => {
         sending.current = null
         setError(message)
@@ -107,6 +110,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
         <textarea
+          ref={box}
           id={`message-${session.name}`}
           rows={1}
           value={draft}
@@ -119,7 +123,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
             send()
           }}
         />
-        <button type="submit" onPointerDown={(e) => e.preventDefault()}>Send</button>
+        <button type="submit" aria-label="Send" onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
       </form>
     </section>
   )

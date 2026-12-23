@@ -14,7 +14,7 @@ type Outgoing =
   | { type: 'input' | 'submit'; data: string }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'scroll'; lines: number }
-  | { type: 'ping' }
+  | { type: 'ping' | 'use' }
 
 const FIRST_RETRY = 300
 const LAST_RETRY = 5_000

@@ -12,6 +12,9 @@ session on the left for the new pane. **Hide** closes a pane and leaves its sess
 running. For Urca on the Mac itself, run `urca link --local` and open the link; in
 Chrome it can be installed as an app.
 
+The same session can be open on the phone and the Mac. It takes the size of the one you
+used last. On a phone, tapping the terminal opens the keyboard for the message box.
+
 Every session of a project is a tab above the terminal. A tab shows what the agent
 says it is working on, or the first message you sent it. The spinner means that the
 agent printed something in the last two seconds, which all of them do while they work.

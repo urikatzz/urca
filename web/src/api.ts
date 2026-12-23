@@ -48,14 +48,14 @@ export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 
 export type Folder = { name: string; path: string; git: boolean }
-export type Listing = { path: string; parent: string; folders: Folder[] }
+export type Listing = { path: string; root: string; parent: string; folders: Folder[] }
 
 const withPath = (url: string, path: string): string => `${url}?path=${encodeURIComponent(path)}`
 
 export const listFolders = async (path: string): Promise<Listing> => (await call(withPath('/api/folders', path))).json()
-/** With a new name, creates that folder inside path and adds it. */
-export const addProject = async (path: string, newName = ''): Promise<void> =>
-  void (await call('/api/projects', post({ path, newName })))
+/** With a new name, creates that folder inside path and adds it. Returns the project's path. */
+export const addProject = async (path: string, newName = ''): Promise<string> =>
+  (await (await call('/api/projects', post({ path, newName }))).json()).path
 export const removeProject = async (path: string): Promise<void> =>
   void (await call(withPath('/api/projects', path), { method: 'DELETE' }))
 

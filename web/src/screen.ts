@@ -11,6 +11,8 @@ export type ScreenEvents = {
   submitted(): void
   error(message: string): void
   atBottom(atBottom: boolean): void
+  /** The owner tapped the terminal on a touch screen. */
+  tap(): void
 }
 
 /** The terminal picture of one session, joined to its connection. */
@@ -19,6 +21,8 @@ export class Screen {
   private readonly fitAddon = new FitAddon()
   private readonly connection: Connection
   private readonly stopTouch: () => void
+  private readonly disposed = new AbortController()
+  private readonly touch = matchMedia('(pointer: coarse)').matches
   private ownsScroll = false
   private waitingLines = 0
   private scrollTimer = 0
@@ -33,10 +37,20 @@ export class Screen {
       fontSize: window.innerWidth < 700 ? 12 : 13,
       scrollback: 10_000,
       cursorBlink: false,
-      theme: { background: '#071d24', foreground: '#e6efec', cursor: '#ff7a59', selectionBackground: '#2f5f6b' },
+      theme: { background: '#06141a', foreground: '#e6efec', cursor: '#ff7a59', selectionBackground: '#2f5f6b' },
     })
     this.terminal.loadAddon(this.fitAddon)
     this.terminal.open(element)
+    if (this.touch) {
+      // Android's keyboard sends the whole sentence again with each space, which
+      // the terminal takes for new text. So typing goes to the message box.
+      this.terminal.textarea!.disabled = true
+      element.addEventListener('click', events.tap, { signal: this.disposed.signal })
+    }
+    // A session has the size of the device in use.
+    const use = (): void => void this.connection.send({ type: 'use' })
+    element.addEventListener('pointerdown', use, { signal: this.disposed.signal })
+    window.addEventListener('focus', use, { signal: this.disposed.signal })
     this.useGraphicsCard()
     this.fitAddon.fit()
     this.connection = new Connection(name, { cols: this.terminal.cols, rows: this.terminal.rows }, {
@@ -106,6 +120,7 @@ export class Screen {
 
   dispose(): void {
     window.clearTimeout(this.scrollTimer)
+    this.disposed.abort()
     this.stopTouch()
     this.connection.close()
     this.terminal.dispose()

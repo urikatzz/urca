@@ -1,4 +1,5 @@
 import { folderName, type Session } from './api'
+import { Badge } from './Badge'
 
 type Props = { session: Session; harnessName: string }
 
@@ -9,10 +10,9 @@ export function SessionLabel({ session, harnessName }: Props) {
     session.worktree && `⑂ ${folderName(session.worktree)}`,
     session.ended && 'finished',
   ].filter(Boolean)
-  const state = session.ended ? 'ended' : session.working ? 'working' : ''
   return (
     <>
-      <i className={`dot ${state}`} role="img" aria-label={state || 'waiting'} />
+      <Badge harness={session.harness} name={harnessName} session={session} />
       <span className="label">
         <b>{session.title || harnessName}</b>
         {details.length > 0 && <small>{details.join(' · ')}</small>}

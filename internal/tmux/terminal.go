@@ -2,11 +2,13 @@ package tmux
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/creack/pty"
@@ -19,6 +21,8 @@ const (
 	// CLIs treat an Enter that arrives together with a paste as part of it.
 	enterDelay    = 60 * time.Millisecond
 	attachTimeout = 3 * time.Second
+	// tmux reads the clear and the resize from different places. This keeps them in order.
+	clearDelay = 50 * time.Millisecond
 )
 
 // terminal is a tmux client on its own PTY.
@@ -28,34 +32,121 @@ type terminal struct {
 	pty   *os.File
 	cmd   *exec.Cmd
 	close sync.Once
+	// cols and rows are guarded by host.mu.
+	cols, rows int
 }
 
 // Attach starts a tmux client for the session.
-func (h *Host) Attach(_ context.Context, name string, cols, rows int) (session.Terminal, error) {
+func (h *Host) Attach(ctx context.Context, name string, cols, rows int) (session.Terminal, error) {
+	t := &terminal{host: h, name: name}
+	t.cols, t.rows = clamp(cols, rows)
+	if err := h.use(ctx, t); err != nil {
+		return nil, err
+	}
 	// The client must outlive the request that opened it; Close ends it.
 	cmd := h.command(context.Background(), "attach-session", "-t", "="+name)
-	file, err := pty.StartWithSize(cmd, size(cols, rows))
+	file, err := pty.StartWithSize(cmd, size(t.cols, t.rows))
 	if err != nil {
 		return nil, err
 	}
-	return &terminal{host: h, name: name, pty: file, cmd: cmd}, nil
+	t.pty, t.cmd = file, cmd
+	return t, nil
 }
 
-func size(cols, rows int) *pty.Winsize {
-	return &pty.Winsize{Cols: uint16(min(max(cols, 20), 500)), Rows: uint16(min(max(rows, 5), 300))}
+func clamp(cols, rows int) (int, int) { return min(max(cols, 20), 500), min(max(rows, 5), 300) }
+
+func size(cols, rows int) *pty.Winsize { return &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)} }
+
+// use gives the session the size of the viewer that is being used now. A phone
+// and a Mac can show the same session, but it has only one size.
+func (h *Host) use(ctx context.Context, t *terminal) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.viewers[t.name] == t {
+		return nil
+	}
+	if err := h.fit(ctx, t.name, t.cols, t.rows); err != nil {
+		return err
+	}
+	h.viewers[t.name] = t
+	return nil
+}
+
+func (h *Host) fit(ctx context.Context, name string, cols, rows int) error {
+	out, err := h.run(ctx, nil, "display-message", "-p", "-t", paneOf(name),
+		"#{window_width} #{window_height} #{@urca_repaints}#{pane_dead}#{alternate_on}#{?history_size,1,0} #{pane_tty}")
+	if err != nil {
+		return err
+	}
+	f := strings.Fields(out)
+	if len(f) < 3 {
+		return fmt.Errorf("unexpected answer from tmux: %q", out)
+	}
+	if f[0] == itoa(cols) && f[1] == itoa(rows) {
+		return nil
+	}
+	// tmux wraps old lines again when the width changes. A CLI that repaints then
+	// erases too few lines and leaves a second copy, so clear the screen for it.
+	// Once lines have scrolled off, it no longer repaints all of them, and
+	// clearing would lose text.
+	if f[0] != itoa(cols) && f[2] == "1000" && len(f) == 4 {
+		if err := clearScreen(f[3]); err != nil {
+			return err
+		}
+	}
+	_, err = h.run(ctx, nil, "resize-window", "-t", paneOf(name), "-x", itoa(cols), "-y", itoa(rows))
+	return err
+}
+
+// clearScreen writes to the pane's terminal as if the CLI had done it. Deleting
+// the lines, unlike erasing them, keeps tmux from saving them as history.
+func clearScreen(tty string) error {
+	file, err := os.OpenFile(tty, os.O_WRONLY|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	if _, err := file.WriteString("\x1b[H\x1b[999M"); err != nil {
+		return err
+	}
+	time.Sleep(clearDelay)
+	return nil
 }
 
 func (t *terminal) pane() string { return paneOf(t.name) }
 
-func (t *terminal) Read(p []byte) (int, error)  { return t.pty.Read(p) }
-func (t *terminal) Write(p []byte) (int, error) { return t.pty.Write(p) }
+func (t *terminal) Read(p []byte) (int, error) { return t.pty.Read(p) }
+func (t *terminal) Write(p []byte) (int, error) {
+	if err := t.host.use(context.Background(), t); err != nil {
+		return 0, err
+	}
+	return t.pty.Write(p)
+}
 
-func (t *terminal) Resize(cols, rows int) error { return pty.Setsize(t.pty, size(cols, rows)) }
+func (t *terminal) Use(ctx context.Context) error { return t.host.use(ctx, t) }
+
+func (t *terminal) Resize(cols, rows int) error {
+	cols, rows = clamp(cols, rows)
+	t.host.mu.Lock()
+	defer t.host.mu.Unlock()
+	t.cols, t.rows = cols, rows
+	if t.host.viewers[t.name] == t {
+		if err := t.host.fit(context.Background(), t.name, cols, rows); err != nil {
+			return err
+		}
+	}
+	return pty.Setsize(t.pty, size(cols, rows))
+}
 
 // Close detaches this viewer. The session keeps running.
 func (t *terminal) Close() error {
 	var err error
 	t.close.Do(func() {
+		t.host.mu.Lock()
+		if t.host.viewers[t.name] == t {
+			delete(t.host.viewers, t.name)
+		}
+		t.host.mu.Unlock()
 		_ = t.cmd.Process.Kill() // The client may already have exited.
 		err = t.pty.Close()
 		_ = t.cmd.Wait()
@@ -94,6 +185,9 @@ func (t *terminal) waitUntilAttached(ctx context.Context) error {
 }
 
 func (t *terminal) Submit(ctx context.Context, text string) error {
+	if err := t.host.use(ctx, t); err != nil {
+		return err
+	}
 	if text != "" {
 		// -p marks it as a paste, so line breaks do not submit early.
 		_, err := t.host.run(ctx, []byte(text),

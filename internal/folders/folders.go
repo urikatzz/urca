@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -25,6 +26,8 @@ type Folder struct {
 // Listing is the content of one folder.
 type Listing struct {
 	Path string `json:"path"`
+	// Root is the top folder that may be browsed.
+	Root string `json:"root"`
 	// Parent is empty at the top.
 	Parent  string   `json:"parent"`
 	Folders []Folder `json:"folders"`
@@ -65,7 +68,7 @@ func (b *Browser) List(path string) (Listing, error) {
 	if err != nil {
 		return Listing{}, err
 	}
-	l := Listing{Path: real, Folders: []Folder{}}
+	l := Listing{Path: real, Root: b.root, Folders: []Folder{}}
 	if real != b.root {
 		l.Parent = filepath.Dir(real)
 	}
@@ -77,6 +80,9 @@ func (b *Browser) List(path string) (Listing, error) {
 		_, err := os.Stat(filepath.Join(child, ".git"))
 		l.Folders = append(l.Folders, Folder{Name: e.Name(), Path: child, Git: err == nil})
 	}
+	slices.SortFunc(l.Folders, func(a, b Folder) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return l, nil
 }
 

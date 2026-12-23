@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"urca/internal/env"
@@ -33,6 +34,11 @@ var listFields = []string{
 type Host struct {
 	socket     string
 	configPath string
+
+	mu sync.Mutex
+	// viewers holds the terminal that was used last in each session. The session
+	// has its size.
+	viewers map[string]*terminal
 }
 
 // NewHost writes the tmux config and returns a Host using the named socket.
@@ -47,7 +53,7 @@ func NewHost(stateDir, socket string) (*Host, error) {
 	if err := os.WriteFile(path, configFile, 0o600); err != nil {
 		return nil, err
 	}
-	return &Host{socket: socket, configPath: path}, nil
+	return &Host{socket: socket, configPath: path, viewers: map[string]*terminal{}}, nil
 }
 
 func (h *Host) command(ctx context.Context, args ...string) *exec.Cmd {
@@ -87,9 +93,17 @@ func (h *Host) Start(ctx context.Context, s session.Spec) error {
 	args = append(args,
 		";", "set-option", "-t", paneOf(s.Name), "@urca_harness", s.HarnessID,
 		";", "set-option", "-t", paneOf(s.Name), "@urca_project", literal(s.Project),
-		";", "set-option", "-t", paneOf(s.Name), "@urca_worktree", literal(s.Worktree))
+		";", "set-option", "-t", paneOf(s.Name), "@urca_worktree", literal(s.Worktree),
+		";", "set-option", "-t", paneOf(s.Name), "@urca_repaints", flag(s.RepaintsScreen))
 	_, err := h.run(ctx, nil, args...)
 	return err
+}
+
+func flag(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
 }
 
 // literal stops tmux from reading a final ";" as the end of the command.

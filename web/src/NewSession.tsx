@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import type { Place, State } from './api'
+import { folderName, type Place, type State } from './api'
+import { Badge } from './Badge'
+import { Dialog } from './Dialog'
 
 const IN_PROJECT = ''
 const IN_NEW = 'new'
@@ -9,50 +11,64 @@ type Props = {
   project: string
   onLaunch(harness: string, place: Place): Promise<void>
   onRemoveWorktree(path: string): void
-  /** Only given when the project is on the list. */
-  onRemove?(): void
+  onRemoveProject(): void
+  onClose(): void
 }
 
 /** Picks where to work, then an agent to start there. */
-export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemove }: Props) {
+export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemoveProject, onClose }: Props) {
   const [choice, setChoice] = useState(IN_PROJECT)
   const [busy, setBusy] = useState('')
-  const git = state.projects.some((p) => p.path === project && p.git)
+  const listed = state.projects.find((p) => p.path === project)
   const worktrees = state.worktrees.filter((w) => w.project === project)
   const existing = worktrees.find((w) => w.path === choice)
   // The chosen worktree may have been removed since.
   const place = choice === IN_NEW || existing ? choice : IN_PROJECT
+  const places = [
+    { value: IN_PROJECT, label: 'Project folder' },
+    ...(listed?.git ? [{ value: IN_NEW, label: 'New worktree' }] : []),
+    ...worktrees.map((w) => ({ value: w.path, label: `⑂ ${w.name}` })),
+  ]
 
   const start = async (harness: string): Promise<void> => {
     setBusy(harness)
     await onLaunch(harness, place === IN_NEW ? { newWorktree: true } : { worktree: place })
-    setBusy('')
+    onClose()
   }
 
   return (
-    <div className="new-session">
-      {(git || worktrees.length > 0) && (
-        <label className="wide">
-          Work in
-          <select value={place} disabled={busy !== ''} onChange={(e) => setChoice(e.target.value)}>
-            <option value={IN_PROJECT}>Project folder</option>
-            {git && <option value={IN_NEW}>New worktree</option>}
-            {worktrees.map((w) => <option key={w.path} value={w.path}>Worktree {w.name}</option>)}
-          </select>
-        </label>
+    <Dialog title={folderName(project)} onClose={onClose}>
+      {places.length > 1 && (
+        <fieldset className="places" disabled={busy !== ''}>
+          <legend>Work in</legend>
+          {places.map((p) => (
+            <label key={p.value}>
+              <input type="radio" name="place" value={p.value} checked={place === p.value} onChange={() => setChoice(p.value)} />
+              {p.label}
+            </label>
+          ))}
+        </fieldset>
       )}
-      {place === IN_NEW && <p className="hint wide">A separate copy on its own branch, made from the last commit. Changes you have not committed are not in it.</p>}
-      {state.harnesses.map((h) => (
-        <button key={h.id} className={h.id === 'terminal' ? 'plain wide' : 'primary'} disabled={busy !== ''} onClick={() => void start(h.id)}>
-          {busy === h.id ? 'Starting…' : h.name}
-        </button>
-      ))}
-      {existing && (
-        <button className="quiet wide" onClick={() => confirm(`Delete the worktree ${existing.name}? Files that git ignores, such as builds, are deleted with it.`) && onRemoveWorktree(existing.path)}>
+      {place === IN_NEW && <p className="hint">A separate copy on its own branch, made from the last commit. Changes you have not committed are not in it.</p>}
+      <ul className="agents">
+        {state.harnesses.map((h) => (
+          <li key={h.id}>
+            <button disabled={busy !== ''} onClick={() => void start(h.id)}>
+              <Badge harness={h.id} name={h.name} />
+              {busy === h.id ? 'Starting…' : h.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {existing ? (
+        <button className="quiet" onClick={() => confirm(`Delete the worktree ${existing.name}? Files that git ignores, such as builds, are deleted with it.`) && onRemoveWorktree(existing.path)}>
           Delete worktree {existing.name}
         </button>
+      ) : listed && (
+        <button className="quiet" onClick={() => confirm(`Take ${listed.name} off the list? The folder stays on your Mac.`) && onRemoveProject()}>
+          Take off the list
+        </button>
       )}
-      {onRemove && !existing && <button className="quiet wide" onClick={onRemove}>Take off the list</button>}
-    </div>
+    </Dialog>
   )
 }

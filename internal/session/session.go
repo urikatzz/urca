@@ -58,12 +58,16 @@ type Spec struct {
 	Project   string
 	Worktree  string
 	Command   []string
+	// RepaintsScreen is explained at harness.Harness.
+	RepaintsScreen bool
 }
 
 // Terminal is one viewer of a session. Closing it leaves the session running.
 type Terminal interface {
 	io.ReadWriteCloser
 	Resize(cols, rows int) error
+	// Use makes the session fit this viewer, because the owner turned to it.
+	Use(ctx context.Context) error
 	// History returns the lines that scrolled off before this viewer attached.
 	History(ctx context.Context) ([]byte, error)
 	// Submit enters a whole message and presses Enter.
@@ -124,7 +128,7 @@ func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
 		return Session{}, err
 	}
 	s := Session{Name: "urca-" + h.ID + "-" + randomID(), HarnessID: h.ID, Project: o.Project, Worktree: tree.Path, StartedAt: time.Now()}
-	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: append([]string{h.Command}, h.Args...)}
+	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: append([]string{h.Command}, h.Args...), RepaintsScreen: h.RepaintsScreen}
 	if err := m.host.Start(ctx, spec); err != nil {
 		if o.NewWorktree {
 			_, cleanup := m.worktrees.Remove(ctx, tree)

@@ -200,6 +200,8 @@ func (v *viewer) handle(ctx context.Context, m viewerMessage) error {
 		}
 		v.control(ctx, controlMessage{Type: "submitted"})
 		return nil
+	case "use":
+		return v.term.Use(ctx)
 	case "resize":
 		return v.term.Resize(m.Cols, m.Rows)
 	case "scroll":

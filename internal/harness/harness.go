@@ -41,6 +41,9 @@ type Harness struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 	Worker  *Worker  `json:"worker,omitempty"`
+	// RepaintsScreen is true for a CLI that draws its whole screen again when the
+	// width changes.
+	RepaintsScreen bool `json:"repaintsScreen,omitempty"`
 }
 
 // Ids become part of session names, tmux output and folder names.

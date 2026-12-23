@@ -11,7 +11,7 @@ const sessionHint = "You are running inside Urca. When asked to work with other 
 // noninteractive mode was checked by running it; the rest are for manual use.
 func builtins() []Harness {
 	return []Harness{
-		{ID: "claude", Name: "Claude Code", Command: "claude",
+		{ID: "claude", Name: "Claude Code", Command: "claude", RepaintsScreen: true,
 			Args:   []string{"--settings", `{"tui":"default"}`, "--append-system-prompt", sessionHint},
 			Worker: native("-p", "--tools", "Read,Grep,Glob", "--strict-mcp-config")},
 		{ID: "codex", Name: "Codex", Command: "codex",

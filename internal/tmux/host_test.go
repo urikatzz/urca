@@ -204,3 +204,40 @@ func TestSignals(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestSizeFollowsTheViewerInUse(t *testing.T) {
+	for _, repaints := range []bool{true, false} {
+		h := testHost(t)
+		spec := session.Spec{Name: "urca-x-1", HarnessID: "x", Project: t.TempDir(), RepaintsScreen: repaints,
+			Command: []string{"/bin/sh", "-c", `echo old; exec cat`}}
+		if err := h.Start(t.Context(), spec); err != nil {
+			t.Fatal(err)
+		}
+		mac, seen := attach(t, h)
+		seen.waitFor(t, "old")
+		phone, err := h.Attach(t.Context(), "urca-x-1", 40, 30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		look := func() string {
+			out, err := h.run(t.Context(), nil, "display-message", "-p", "-t", paneOf("urca-x-1"), "#{window_width}x#{window_height}",
+				";", "capture-pane", "-p", "-t", paneOf("urca-x-1"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		now := look()
+		if !strings.HasPrefix(now, "40x30") || strings.Contains(now, "old") == repaints {
+			t.Fatalf("repaints=%v, on the phone: %q", repaints, now)
+		}
+		if err := mac.Resize(90, 25); err != nil || !strings.HasPrefix(look(), "40x30") {
+			t.Fatalf("a viewer in the background changed the size: %v", err)
+		}
+		if err := mac.Use(t.Context()); err != nil || !strings.HasPrefix(look(), "90x25") {
+			t.Fatalf("back on the Mac: %v %q", err, look())
+		}
+		_ = phone.Close()
+		_ = h.Stop(t.Context(), "urca-x-1")
+	}
+}

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { AddProject } from './AddProject'
 import { launch, loadState, removeProject, removeWorktree, SignedOut, stop, type Place, type Session, type State } from './api'
 import { close, MOST_PANES, NOTHING, open, replace, split } from './layout'
-import { NewSessionDialog } from './NewSessionDialog'
+import { NewSession } from './NewSession'
+import { Icon } from './Icon'
 import { ProjectList } from './ProjectList'
 import { SignIn } from './SignIn'
 import { TabBar } from './TabBar'
@@ -97,17 +98,16 @@ export function App() {
     <div className={viewing ? 'app viewing' : 'app'}>
       <aside>
         <header>
+          <img src="/icon.svg" alt="" width="32" height="32" />
           <h1>Urca</h1>
-          <button onClick={() => setAdding(true)}>Add project</button>
+          <button onClick={() => setAdding(true)}><Icon name="add" />Add project</button>
         </header>
         {error && <p className="notice error" role="alert">{error}</p>}
         <ProjectList
           state={state}
           shown={layout.panes}
           onOpen={(name) => changeLayout((now) => open(now, name))}
-          onLaunch={start}
-          onRemoveWorktree={deleteWorktree}
-          onRemove={(path) => void attempt(async () => { await removeProject(path); await refresh() })}
+          onStart={setStartingIn}
         />
       </aside>
       <main data-panes={panes.length}>
@@ -133,7 +133,8 @@ export function App() {
                 </TerminalView>
               ) : (
                 <div className="empty">
-                  <p>Pick a session on the left, or tap + next to a project to start one.</p>
+                  <img src="/icon.svg" alt="" width="72" height="72" />
+                  <p>Choose a session on the left, or a project to start one.</p>
                   {closePane && <button onClick={closePane}>Close this pane</button>}
                 </div>
               )}
@@ -141,17 +142,18 @@ export function App() {
           )
         })}
       </main>
-      {message && <button className="message" role="alert" aria-live="assertive" onClick={() => setMessage('')}>{message}<span aria-hidden="true">×</span></button>}
+      {message && <button className="message" role="alert" aria-live="assertive" onClick={() => setMessage('')}>{message}<span aria-hidden="true"><Icon name="close" /></span></button>}
       {startingIn && (
-        <NewSessionDialog
+        <NewSession
           state={state}
           project={startingIn}
           onLaunch={(harness, place) => start(harness, startingIn, place)}
           onRemoveWorktree={(path) => { setStartingIn(''); deleteWorktree(path) }}
+          onRemoveProject={() => { setStartingIn(''); void attempt(async () => { await removeProject(startingIn); await refresh() }) }}
           onClose={() => setStartingIn('')}
         />
       )}
-      {adding && <AddProject listed={state.projects.map((p) => p.path)} onAdded={() => void refresh()} onClose={() => setAdding(false)} />}
+      {adding && <AddProject listed={state.projects.map((p) => p.path)} onAdded={refresh} onStart={(path) => { setAdding(false); setStartingIn(path) }} onClose={() => setAdding(false)} />}
     </div>
   )
 }
