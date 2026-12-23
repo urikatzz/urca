@@ -32,10 +32,10 @@ urca link                 # shows a code to scan with the phone
 
 If `urca init` cannot tell your login, add it: `urca init --owner you@example.com`.
 
-Scan the code, then choose **Add to Home screen** in the browser menu. In the app, tap
-**Add project**, pick a folder, and tap **+** next to it to start an agent.
+Scan the code, then choose **Add to Home screen** in the browser menu.
 
-On the Mac itself, run `urca link --local` and open the link.
+On the Mac itself, run `urca link --local` and open the link. Choose **Add project** there
+and pick a folder. Then tap **+** next to it, on the Mac or the phone, to start an agent.
 
 If macOS asks whether `urca` may open your Documents folder, allow it. Until then,
 sessions in projects stored there stay blank. It asks again after each update,

@@ -13,13 +13,16 @@ import (
 
 	"github.com/mdp/qrterminal/v3"
 
+	"urca/internal/checks"
 	"urca/internal/commands"
 	"urca/internal/config"
+	"urca/internal/files"
 	"urca/internal/folders"
 	"urca/internal/harness"
 	"urca/internal/pictures"
 	"urca/internal/server"
 	"urca/internal/session"
+	"urca/internal/source"
 	"urca/internal/tmux"
 	"urca/internal/usage"
 	"urca/internal/worktree"
@@ -80,18 +83,15 @@ func (a app) serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	browser, err := folders.NewBrowser(home)
-	if err != nil {
-		return err
-	}
 	projects := a.projects()
 	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)))
 	access := server.NewAccess(token, a.config.Owner, a.config.PublicOrigin, *port)
 	handler := server.New(access, manager,
-		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: browser, IsRepository: worktree.IsRepository,
+		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: folders.NewPicker(), IsRepository: worktree.IsRepository,
 			Commands: commands.NewCatalog(a.harnesses, home).List,
 			Usage:    usage.NewMeter(a.harnesses, home).Read,
-			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures"))}, page)
+			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures")),
+			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{}}, page)
 
 	// Loopback only: other devices have to come through Tailscale Serve.
 	address := net.JoinHostPort("127.0.0.1", *port)

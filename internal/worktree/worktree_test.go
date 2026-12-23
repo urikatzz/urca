@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"urca/internal/git"
 	"urca/internal/session"
 )
 
 func run(t *testing.T, folder string, args ...string) string {
 	t.Helper()
-	out, err := git(t.Context(), folder, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	out, err := git.Run(t.Context(), folder, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

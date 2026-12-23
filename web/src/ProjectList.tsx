@@ -42,7 +42,7 @@ export function ProjectList({ state, shown, onOpen, onStart }: Props) {
           <input id="project-search" type="search" value={search} placeholder="Search projects" aria-label="Search projects" onChange={(e) => setSearch(e.target.value)} />
         </label>
       )}
-      {groups.length === 0 && <p className="hint">No projects yet. Choose Add project to pick a folder on your Mac.</p>}
+      {groups.length === 0 && <p className="hint">No projects yet. {state.atMac ? 'Choose Add project to pick a folder.' : 'Open Urca on your Mac to add one.'}</p>}
       {groups.length > 0 && matches.length === 0 && <p className="hint">No project has that name.</p>}
       {active.length > 0 && (
         <section>

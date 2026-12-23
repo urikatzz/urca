@@ -16,9 +16,11 @@ type Props = {
   onSplit?(): void
   /** Only given when there is more than one pane. */
   onHide?(): void
+  /** Only given on a phone, where the panel has no place of its own. */
+  onPanel?(): void
 }
 
-export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, onStop, onSplit, onHide }: Props) {
+export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, onStop, onSplit, onHide, onPanel }: Props) {
   const active = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -48,7 +50,8 @@ export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, on
         })}
       </nav>
       <button className="square" onClick={onAdd} aria-label={`New session in ${project}`}><Icon name="add" /></button>
-      {onSplit && <button className="quiet" onClick={onSplit}><Icon name="split" />Split</button>}
+      {onPanel && <button className="square" onClick={onPanel} aria-label="Files, changes and checks"><Icon name="panel" /></button>}
+      {onSplit && <button className="quiet" onClick={onSplit} aria-label="Split"><Icon name="split" /><span className="word">Split</span></button>}
       {onHide && <button className="quiet" onClick={onHide}>Hide</button>}
     </header>
   )

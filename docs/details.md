@@ -10,7 +10,10 @@ the session again shows it as it is now. **×** on the open tab ends the agent.
 
 On a wide screen, **Split** shows up to four sessions next to each other: pick a
 session on the left for the new pane. **Hide** closes a pane and leaves its session
-running. For Urca on the Mac itself, run `urca link --local` and open the link; in
+running. Drag a border to resize the panes, the project list or the side
+panel; double-click it to go back to the normal size. The buttons at the top of the list
+and of the panel hide them. This is remembered on each device.
+For Urca on the Mac itself, run `urca link --local` and open the link; in
 Chrome it can be installed as an app.
 
 The same session can be open on the phone and the Mac. It takes the size of the one you
@@ -19,6 +22,21 @@ used last. On a phone, tapping the terminal opens the keyboard for the message b
 Every session of a project is a tab above the terminal. A tab shows what the agent
 says it is working on, or the first message you sent it. The spinner means that the
 agent printed something in the last two seconds, which all of them do while they work.
+
+## Files, changes and checks
+
+The side panel shows the folder, or worktree, of the session in use. On a phone, open it
+with the button at the end of the tabs.
+
+- **Explorer** (⌘⇧E) lists, searches and shows files. It cannot change them.
+- **Source Control** (⌘⇧G) shows the changed files and their differences, and can stage,
+  commit, pull and push. It cannot throw changes away, pull when that needs a merge, or
+  force a push. The numbers on Pull and Push count from the last time git contacted the
+  remote.
+- **Checks** shows the branch's pull request and its checks, or those of the last commit
+  when there is no pull request. It needs GitHub's own program: `brew install gh`, then
+  `gh auth login`. Urca asks it every 30 seconds, only while this tab is on screen, and
+  turns off its usage reports.
 
 ## Worktrees
 
@@ -74,8 +92,8 @@ background modes have not been checked, so Urca does not use them as workers.
 
 ## Projects
 
-**Add project** in the app looks through your home folder, adds a folder, or makes
-a new one. In a terminal, which can also add folders outside your home folder:
+**Add project** opens the Mac's own window to choose a folder or make a new one. It is
+only there when you use Urca on the Mac, not on the phone. In a terminal:
 
 ```sh
 cd ~/some/project && urca add     # or: urca add ~/some/project
@@ -159,7 +177,7 @@ phone ── Tailscale ── urca serve (127.0.0.1) ── tmux ── claude, 
 | --- | --- |
 | `cmd/urca` | the commands |
 | `internal/session`, `internal/job`, `internal/harness` | the rules |
-| `internal/tmux`, `internal/worktree`, `internal/server`, `internal/autostart`, `internal/config`, `internal/folders`, `internal/env` | tmux, git, HTTP, login service, settings, browsing folders, environment |
+| `internal/tmux`, `internal/git`, `internal/worktree`, `internal/source`, `internal/files`, `internal/checks`, `internal/server`, `internal/autostart`, `internal/config`, `internal/folders`, `internal/env` | tmux, git, worktrees, changes, files, GitHub checks, HTTP, login service, settings, choosing folders, environment |
 | `web` | the phone and desktop page |
 | `skills/orchestration` | what the agents are told |
 

@@ -21,6 +21,9 @@ const KEYS: { label: ReactNode; name: string; data: string }[] = [
   { label: '^C', name: 'Control C', data: '\x03' },
 ]
 
+/** Dragging a border changes the size many times, and each one makes the agent redraw. */
+const SETTLE = 120
+
 const STATUS: Record<Status, string> = { open: '', connecting: 'Reconnecting…', gone: 'This session has ended.' }
 
 type Props = {
@@ -96,7 +99,9 @@ export function TerminalView({ session, harnessName, children }: Props) {
     // With a real keyboard, a shell is typed into directly.
     if (isShell && matchMedia('(pointer: fine)').matches) current.focus()
     let width = element.clientWidth
+    let settling = 0
     const observer = new ResizeObserver(() => {
+      window.clearTimeout(settling)
       // The on-screen keyboard only changes the height. Resizing then would make
       // the CLI redraw everything, so keep the size and show the part in use.
       const keyboardOpen = document.activeElement?.matches('textarea') && matchMedia('(pointer: coarse)').matches
@@ -105,11 +110,12 @@ export function TerminalView({ session, harnessName, children }: Props) {
         return
       }
       width = element.clientWidth
-      current.fit()
+      settling = window.setTimeout(() => current.fit(), SETTLE)
     })
     observer.observe(element.parentElement!)
     return () => {
       observer.disconnect()
+      window.clearTimeout(settling)
       current.dispose()
     }
   }, [session.name, isShell])

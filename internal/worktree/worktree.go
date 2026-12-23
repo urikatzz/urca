@@ -2,24 +2,20 @@
 package worktree
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
-	"urca/internal/env"
+	"urca/internal/git"
 	"urca/internal/session"
 )
 
 const (
 	branchPrefix = "urca/"
-	stopDelay    = 5 * time.Second
 
 	answerTimeout = 8 * time.Second
 )
@@ -59,7 +55,7 @@ func (s *Store) Create(ctx context.Context, project, label string) (session.Work
 		return session.Worktree{}, err
 	}
 	w := session.Worktree{Name: name, Path: filepath.Join(group, name), Project: project}
-	_, err = git(ctx, project, "worktree", "add", "--quiet", "--no-track", "-b", branchPrefix+name, w.Path, "HEAD")
+	_, err = git.Run(ctx, project, "worktree", "add", "--quiet", "--no-track", "-b", branchPrefix+name, w.Path, "HEAD")
 	return w, err
 }
 
@@ -68,7 +64,7 @@ func requireCommit(ctx context.Context, project string) error {
 	// answers its question about the Documents folder.
 	quick, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
-	_, err := git(quick, project, "rev-parse", "--quiet", "--verify", "HEAD")
+	_, err := git.Run(quick, project, "rev-parse", "--quiet", "--verify", "HEAD")
 	switch {
 	case err == nil:
 		return nil
@@ -81,7 +77,7 @@ func requireCommit(ctx context.Context, project string) error {
 }
 
 func freeName(ctx context.Context, project, group, label string) (string, error) {
-	out, err := git(ctx, project, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/"+branchPrefix)
+	out, err := git.Run(ctx, project, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/"+branchPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -136,19 +132,19 @@ func ownerOf(pointer string) string {
 
 // Remove deletes the folder, and the branch if all its commits are merged.
 func (s *Store) Remove(ctx context.Context, w session.Worktree) (string, error) {
-	changes, err := git(ctx, w.Path, "status", "--porcelain")
+	changes, err := git.Run(ctx, w.Path, "status", "--porcelain")
 	if err != nil {
 		return "", err
 	}
 	if changes != "" {
 		return "", session.Refusal(w.Name + " has changes that are not committed. Commit or undo them first, so nothing gets lost.")
 	}
-	branch, err := git(ctx, w.Path, "branch", "--show-current")
+	branch, err := git.Run(ctx, w.Path, "branch", "--show-current")
 	if err != nil {
 		return "", err
 	}
 	if branch == "" {
-		refs, err := git(ctx, w.Path, "for-each-ref", "--count=1", "--contains", "HEAD")
+		refs, err := git.Run(ctx, w.Path, "for-each-ref", "--count=1", "--contains", "HEAD")
 		if err != nil {
 			return "", err
 		}
@@ -157,29 +153,15 @@ func (s *Store) Remove(ctx context.Context, w session.Worktree) (string, error) 
 		}
 	}
 	// Without --force git checks again that nothing is uncommitted.
-	if _, err := git(ctx, w.Project, "worktree", "remove", w.Path); err != nil {
+	if _, err := git.Run(ctx, w.Project, "worktree", "remove", w.Path); err != nil {
 		return "", err
 	}
 	if !strings.HasPrefix(branch, branchPrefix) {
 		return branch, nil
 	}
 	// -d refuses to delete a branch with unmerged commits.
-	if _, err := git(ctx, w.Project, "branch", "-d", branch); err != nil {
+	if _, err := git.Run(ctx, w.Project, "branch", "-d", branch); err != nil {
 		return branch, nil
 	}
 	return "", nil
-}
-
-func git(ctx context.Context, folder string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", folder}, args...)...)
-	cmd.Env = append(env.Clean(), "GIT_TERMINAL_PROMPT=0")
-	// Unlike a kill, this lets git clean up a half-made worktree.
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = stopDelay
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(stdout.String()), nil
 }

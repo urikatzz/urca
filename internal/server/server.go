@@ -32,7 +32,7 @@ type Sessions interface {
 type Catalog struct {
 	Harnesses func() []harness.Harness
 	Projects  Projects
-	Folders   Folders
+	Folders   FolderPicker
 	// IsRepository reports whether a project can have worktrees.
 	IsRepository func(project string) bool
 	// Commands lists the slash commands of a harness in a folder.
@@ -40,6 +40,9 @@ type Catalog struct {
 	// Usage reports how much of each plan is used.
 	Usage    func(ctx context.Context) []usage.Account
 	Pictures Pictures
+	Explorer Explorer
+	Source   Source
+	Checks   Checks
 }
 
 type server struct {
@@ -58,11 +61,17 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("DELETE /api/sessions/{name}", access.SignedIn(s.stop))
 	mux.HandleFunc("GET /api/sessions/{name}/commands", access.SignedIn(s.commands))
 	mux.HandleFunc("GET /api/sessions/{name}/terminal", access.SignedIn(s.terminal))
+	mux.HandleFunc("GET /api/sessions/{name}/files", s.inFolder(s.listFiles))
+	mux.HandleFunc("GET /api/sessions/{name}/file", s.inFolder(s.readFile))
+	mux.HandleFunc("GET /api/sessions/{name}/search", s.inFolder(s.searchFiles))
+	mux.HandleFunc("GET /api/sessions/{name}/changes", s.inFolder(s.changes))
+	mux.HandleFunc("GET /api/sessions/{name}/diff", s.inFolder(s.diff))
+	mux.HandleFunc("GET /api/sessions/{name}/checks", s.inFolder(s.checks))
+	mux.HandleFunc("POST /api/sessions/{name}/changes/{step}", access.SignedIn(s.change))
 	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
 	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
-	mux.HandleFunc("GET /api/folders", access.SignedIn(s.listFolders))
-	mux.HandleFunc("POST /api/projects", access.SignedIn(s.addProject))
+	mux.HandleFunc("POST /api/projects", access.SignedIn(access.AtMac(s.addProject)))
 	mux.HandleFunc("DELETE /api/projects", access.SignedIn(s.removeProject))
 	mux.Handle("GET /", cachePolicy(http.FileServerFS(page)))
 	return securityHeaders(access.Network(mux))
@@ -143,7 +152,8 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	if sessions == nil {
 		sessions = []session.Session{}
 	}
-	writeJSON(w, map[string]any{"sessions": sessions, "harnesses": harnesses, "projects": projects, "worktrees": worktrees})
+	writeJSON(w, map[string]any{"sessions": sessions, "harnesses": harnesses, "projects": projects, "worktrees": worktrees,
+		"atMac": s.access.isAtMac(r)})
 }
 
 func (s *server) launch(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +203,11 @@ func (s *server) removeWorktree(w http.ResponseWriter, r *http.Request) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(v); err != nil {
+	return readJSONUpTo(w, r, v, 4<<10)
+}
+
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return false
 	}

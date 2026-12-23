@@ -16,7 +16,7 @@ export type Session = {
 export type Worktree = { name: string; path: string; project: string }
 export type Harness = { id: string; name: string; canDelegate: boolean }
 export type Project = { name: string; path: string; git: boolean }
-export type State = { sessions: Session[]; harnesses: Harness[]; projects: Project[]; worktrees: Worktree[] }
+export type State = { sessions: Session[]; harnesses: Harness[]; projects: Project[]; worktrees: Worktree[]; /** This browser runs on the Mac itself. */ atMac: boolean }
 
 export class SignedOut extends Error {}
 
@@ -59,16 +59,59 @@ export const uploadPicture = async (content: Blob, signal: AbortSignal): Promise
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 
-export type Folder = { name: string; path: string; git: boolean }
-export type Listing = { path: string; root: string; parent: string; folders: Folder[] }
-
 const withPath = (url: string, path: string): string => `${url}?path=${encodeURIComponent(path)}`
 
-export const listFolders = async (path: string): Promise<Listing> => (await call(withPath('/api/folders', path))).json()
-/** With a new name, creates that folder inside path and adds it. Returns the project's path. */
-export const addProject = async (path: string, newName = ''): Promise<string> =>
-  (await (await call('/api/projects', post({ path, newName }))).json()).path
+// The owner may take a while to find the folder.
+const CHOOSE_TIMEOUT = 600_000
+/** Opens the Mac's window to choose a folder and adds it. Returns its path, or nothing when cancelled. */
+export const addProject = async (): Promise<string | undefined> => {
+  const response = await call('/api/projects', { method: 'POST' }, CHOOSE_TIMEOUT)
+  return response.status === 204 ? undefined : (await response.json()).path
+}
 export const removeProject = async (path: string): Promise<void> =>
   void (await call(withPath('/api/projects', path), { method: 'DELETE' }))
 
 export const folderName = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path
+
+/** A file or folder of a project. Its path starts at the project's folder. */
+export type Entry = { name: string; path: string; folder: boolean; ignored: boolean }
+/** cut is true when only the start is given. */
+export type Text = { content: string; cut: boolean }
+/** kind is git's letter, with ? for a new file and U for a conflict. */
+export type Change = { path: string; from?: string; kind: string }
+export type Changes = {
+  repository: boolean
+  branch: string
+  upstream: string
+  ahead: number
+  behind: number
+  staged: Change[]
+  unstaged: Change[]
+  /** How many changes were left out. */
+  more: number
+}
+export type Check = { name: string; workflow: string; state: 'passed' | 'failed' | 'running' | 'skipped'; url: string }
+export type PullRequest = { number: number; title: string; url: string; state: string; isDraft: boolean; reviewDecision: string; mergeable: string }
+export type Report = { pullRequest: PullRequest | null; checks: Check[] }
+
+const ofSession = async <T>(name: string, what: string, query: Record<string, string> = {}): Promise<T> =>
+  (await call(`/api/sessions/${encodeURIComponent(name)}/${what}?${new URLSearchParams(query)}`)).json()
+
+// These read the folder in which a session works.
+export const listFiles = (session: string, path: string): Promise<Entry[]> => ofSession(session, 'files', { path })
+export const readFile = (session: string, path: string): Promise<Text> => ofSession(session, 'file', { path })
+export const searchFiles = (session: string, query: string): Promise<Entry[]> => ofSession(session, 'search', { query })
+export const loadChanges = (session: string): Promise<Changes> => ofSession(session, 'changes')
+export const loadDiff = (session: string, { path, from = '', kind }: Change, staged: boolean): Promise<Text> =>
+  ofSession(session, 'diff', { path, from, kind, staged: String(staged) })
+export const loadChecks = (session: string): Promise<Report> => ofSession(session, 'checks')
+
+// A commit can run the project's own tests first, and a push can be large.
+const STEP_TIMEOUT = 300_000
+export type Step = 'stage' | 'unstage' | 'commit' | 'push' | 'pull'
+/** Does one step of source control and returns the new state. No paths means all files. */
+export const changeSource = async (session: string, step: Step, body: { paths?: string[]; message?: string } = {}): Promise<Changes> =>
+  (await call(`/api/sessions/${encodeURIComponent(session)}/changes/${step}`, post(body), STEP_TIMEOUT)).json()
+
+export const explain = (e: unknown): string =>
+  e instanceof TypeError || (e as Error).name === 'TimeoutError' ? 'Cannot reach the Mac.' : (e as Error).message

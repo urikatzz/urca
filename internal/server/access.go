@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -28,11 +29,13 @@ type Access struct {
 	origins     map[string]bool
 	hosts       map[string]bool
 	currentTime func() time.Time
+	// isOwnAddress reports whether an IP address belongs to this Mac.
+	isOwnAddress func(ip string) bool
 }
 
 // NewAccess builds the rules for a server on the local address.
 func NewAccess(token, owner, publicOrigin, port string) *Access {
-	a := &Access{token: token, owner: owner, origins: map[string]bool{}, hosts: map[string]bool{}, currentTime: time.Now}
+	a := &Access{token: token, owner: owner, origins: map[string]bool{}, hosts: map[string]bool{}, currentTime: time.Now, isOwnAddress: isOwnAddress}
 	for _, host := range []string{"127.0.0.1:" + port, "localhost:" + port} {
 		a.hosts[host] = true
 		a.origins["http://"+host] = true
@@ -74,6 +77,37 @@ func (a *Access) SignedIn(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// AtMac admits only browsers on this Mac, for what opens a window on its screen.
+func (a *Access) AtMac(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.isAtMac(r) {
+			http.Error(w, "this can only be done on your Mac", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// isAtMac also recognizes a browser on this Mac that uses the Tailscale address.
+// Tailscale Serve replaces the header, so a client cannot choose its value.
+func (a *Access) isAtMac(r *http.Request) bool {
+	return !a.isRemote(r) || a.isOwnAddress(r.Header.Get("X-Forwarded-For"))
+}
+
+func isOwnAddress(ip string) bool {
+	wanted := net.ParseIP(ip)
+	addresses, err := net.InterfaceAddrs()
+	if wanted == nil || err != nil {
+		return false
+	}
+	for _, address := range addresses {
+		if own, ok := address.(*net.IPNet); ok && own.IP.Equal(wanted) {
+			return true
+		}
+	}
+	return false
 }
 
 func changesState(r *http.Request) bool {
