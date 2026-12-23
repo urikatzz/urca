@@ -39,20 +39,18 @@ input { min-height: 44px; }
 .search { position: relative; display: flex; align-items: center; gap: 8px; }
 .search > .icon { position: absolute; left: 12px; color: var(--soft); pointer-events: none; }
 .search input { padding-left: 40px; }
-/* What is left of the plans. */
+/* How much of the plans is used. */
 .usage { container-type: inline-size; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
 .account { display: flex; align-items: center; gap: 12px; }
-.limit { --level: var(--mint); flex: 1; display: grid; gap: 3px; font-size: 13px; }
+.limit { --level: var(--mint); flex: 1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 8px; font-size: 13px; }
 .limit.low { --level: var(--amber); }
 .limit.out { --level: #ff6b5e; }
-.limit > span { display: flex; justify-content: space-between; gap: 6px; }
 @container (max-width: 345px) { .limit .word { display: none; } }
-.limit b { font-weight: 650; color: var(--level); white-space: nowrap; }
+.limit b { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
+.limit .reset { grid-column: 1 / -1; }
 .limit small { font-size: 12px; color: var(--soft); white-space: nowrap; }
-.limit meter { appearance: none; width: 100%; height: 6px; border: 0; background: var(--raised); border-radius: 3px; overflow: hidden; }
-.limit meter::-webkit-meter-inner-element { display: block; height: 100%; }
-.limit meter::-webkit-meter-bar { height: 100%; border: 0; border-radius: 3px; background: var(--raised); }
-.limit meter::-webkit-meter-optimum-value { background: var(--level); border-radius: 3px; }
+.limit [role=meter] { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.limit i { display: block; height: 100%; border-radius: 3px; background: var(--level); }
 .hint { color: var(--soft); margin: 0; font-size: 14px; }
 .notice { margin: 0; padding: 10px 14px; background: var(--raised); font-size: 14px; }
 .notice.error { background: #6f2a1d; border-radius: 12px; }
@@ -61,6 +59,8 @@ input { min-height: 44px; }
 
 /* An agent's mark. The corner shows what its session is doing. */
 .badge { --tone: hsl(var(--hue) 75% 72%); position: relative; flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: hsl(var(--hue) 45% 22%); color: var(--tone); font: 700 13px/1 ui-monospace, Menlo, monospace; }
+.badge.logo { background: var(--lifted); }
+.badge svg { width: 62%; height: 62%; fill: currentColor; }
 .badge.waiting::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--sea); background: var(--mint); }
 .badge.working::after { content: ''; position: absolute; inset: -3px; border-radius: 12px; border: 2px solid transparent; border-top-color: var(--amber); border-right-color: var(--amber); border-radius: 50%; animation: turn 1s linear infinite; }
 .badge.working { border-radius: 50%; }

@@ -47,7 +47,7 @@ Large pictures are made smaller first. Photos are also saved again without their
 
 ## Plan limits
 
-The panel above the projects shows what is left of your Claude and Codex plans, and when each limit resets. Urca asks the installed `claude` and `codex` programs, at most every two minutes and only while the panel is on screen. They use their own login, which Urca does not read, and no model is called. Agents that you use with an API key have no such limits.
+The panel above the projects shows how much of your Claude and Codex plans is used, and when each limit resets. Urca asks the installed `claude` and `codex` programs, at most every two minutes and only while the panel is on screen. They use their own login, which Urca does not read, and no model is called. Agents that you use with an API key have no such limits.
 
 ## Agents that work together
 

@@ -37,7 +37,7 @@ type Catalog struct {
 	IsRepository func(project string) bool
 	// Commands lists the slash commands of a harness in a folder.
 	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
-	// Usage reports what is left of each plan.
+	// Usage reports how much of each plan is used.
 	Usage    func(ctx context.Context) []usage.Account
 	Pictures Pictures
 }

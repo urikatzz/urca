@@ -1,10 +1,11 @@
 export type Window = { minutes: number; model?: string; usedPercent: number; resetsAt?: string }
 export type Account = { harness: string; windows: Window[] }
 
-export const left = (w: Window): number => Math.round(Math.min(100, Math.max(0, 100 - w.usedPercent)))
+export const used = (w: Window): number => Math.round(Math.min(100, Math.max(0, w.usedPercent)))
 
 export type Level = 'plenty' | 'low' | 'out'
-export const level = (percent: number): Level => (percent > 30 ? 'plenty' : percent > 10 ? 'low' : 'out')
+/** How close a used percentage is to the limit. */
+export const level = (percent: number): Level => (percent < 70 ? 'plenty' : percent < 90 ? 'low' : 'out')
 
 /** "5h", "7d" or "7d Opus". */
 export function windowName({ minutes, model }: Window): string {

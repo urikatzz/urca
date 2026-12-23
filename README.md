@@ -55,4 +55,5 @@ tailscale serve --https=443 off
 
 [Tabs, worktrees, agents that work together, settings and how it works](docs/details.md)
 
-[MIT licence](LICENSE)
+[MIT licence](LICENSE). The Claude and OpenAI logos belong to their owners; Urca is not
+affiliated with them.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadUsage } from './api'
 import { Badge } from './Badge'
-import { left, level, resetTime, windowName, type Account } from './limits'
+import { level, resetTime, used, windowName, type Account } from './limits'
 
 const REFRESH = 120_000
 
@@ -11,7 +11,7 @@ type Props = {
   harnessName(id: string): string
 }
 
-/** What is left of the owner's plans. */
+/** How much of the owner's plans is used. */
 export function Usage({ visible, harnessName }: Props) {
   const [accounts, setAccounts] = useState<Account[]>([])
   useEffect(() => {
@@ -35,13 +35,16 @@ export function Usage({ visible, harnessName }: Props) {
           <Badge harness={a.harness} name={harnessName(a.harness)} />
           {a.windows.length === 0 && <p className="hint">Could not read the {harnessName(a.harness)} limits.</p>}
           {a.windows.map((w) => {
-            const percent = left(w)
+            const percent = used(w)
             const reset = resetTime(w, now)
             return (
               <div key={windowName(w)} className={`limit ${level(percent)}`}>
-                <span><small>{windowName(w)}</small><b>{percent}% left</b></span>
-                <meter min={0} max={100} value={percent} aria-label={`${harnessName(a.harness)}, ${windowName(w)}: ${percent}% left`} />
-                {reset && <small><span className="word">Resets </span>{reset}</small>}
+                <small>{windowName(w)}</small>
+                <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={`${harnessName(a.harness)}, ${windowName(w)}: ${percent}% used`}>
+                  <i style={{ width: `${percent}%` }} />
+                </div>
+                <b>{percent}%</b>
+                {reset && <small className="reset"><span className="word">Resets </span>{reset}</small>}
               </div>
             )
           })}

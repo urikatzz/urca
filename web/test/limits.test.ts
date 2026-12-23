@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { left, level, resetTime, windowName } from '../src/limits.ts'
+import { used, level, resetTime, windowName } from '../src/limits.ts'
 
-test('shows what is left, not what is used', () => {
-  assert.equal(left({ minutes: 300, usedPercent: 70.2 }), 30)
-  assert.equal(left({ minutes: 300, usedPercent: 104 }), 0)
-  assert.deepEqual([31, 30, 10].map(level), ['plenty', 'low', 'out'])
+test('shows what is used, from 0 to 100', () => {
+  assert.equal(used({ minutes: 300, usedPercent: 70.2 }), 70)
+  assert.equal(used({ minutes: 300, usedPercent: 104 }), 100)
+  assert.deepEqual([69, 70, 89, 90].map(level), ['plenty', 'low', 'low', 'out'])
 })
 
 test('names a window by its length', () => {
