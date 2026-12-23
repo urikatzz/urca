@@ -145,7 +145,10 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
 .latest { position: absolute; z-index: 1; right: 12px; bottom: 12px; border-radius: 22px; background: var(--ink); color: var(--deep); font-size: 14px; font-weight: 650; }
 .screen .xterm .xterm-viewport { background: var(--deep); }
 .keys { display: flex; gap: 4px; padding: 8px 8px 6px; }
-.keys button { flex: 1 1 0; min-height: 40px; padding: 0; border-radius: 9px; font-size: 13px; color: #cfe0e1; }
+.keys button { flex: 1 1 0; min-height: 40px; padding: 0; border-radius: 9px; gap: 1px; font-size: 13px; font-weight: 550; color: #dbe8e8; }
+.keys .icon { width: 18px; height: 18px; }
+.keys :nth-child(3) .icon { width: 14px; height: 14px; }
+.keys [aria-label=Enter] { flex-grow: 1.5; background: var(--lifted); color: var(--ink); font-weight: 650; }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
 .composer textarea { flex: 1; resize: none; field-sizing: content; min-height: 46px; max-height: 32dvh; border-radius: 23px; padding: 11px 18px; }
 .composer button { flex: none; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; background: var(--coral); color: var(--on-coral); }

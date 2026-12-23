@@ -25,12 +25,16 @@ export class Screen {
   private readonly touch = matchMedia('(pointer: coarse)').matches
   private ownsScroll = false
   private waitingLines = 0
+  /** How far the terminal is moved up while the phone keyboard is open. */
+  private offset = 0
+  /** True when the owner chose the offset by scrolling. */
+  private panned = false
   private scrollTimer = 0
 
   constructor(
     private readonly element: HTMLElement,
     name: string,
-    events: ScreenEvents,
+    private readonly events: ScreenEvents,
   ) {
     this.terminal = new Terminal({
       fontFamily: 'ui-monospace, Menlo, "Roboto Mono", monospace',
@@ -62,10 +66,7 @@ export class Screen {
       error: events.error,
     })
     this.terminal.onData((data) => this.connection.send({ type: 'input', data }))
-    const report = (): void => {
-      const buffer = this.terminal.buffer.active
-      events.atBottom(buffer.viewportY >= buffer.baseY)
-    }
+    const report = (): void => events.atBottom(this.scrolledToEnd() && !(this.panned && this.offset < this.lastOffset()))
     this.terminal.onScroll(report)
     this.terminal.attachCustomWheelEventHandler((event) => {
       if (!this.ownsScroll) return true
@@ -80,18 +81,21 @@ export class Screen {
 
   /** Types keys as if they were pressed on the Mac. */
   type(data: string): boolean {
-    this.terminal.scrollToBottom()
+    this.scrollToBottom()
     return this.connection.send({ type: 'input', data })
   }
 
   /** Sends a whole message. Returns false when offline. */
   submit(text: string): boolean {
-    this.terminal.scrollToBottom()
+    this.scrollToBottom()
     return this.connection.send({ type: 'submit', data: text })
   }
 
   scrollToBottom(): void {
     this.terminal.scrollToBottom()
+    this.panned = false
+    this.keepVisible()
+    this.events.atBottom(true)
   }
 
   focus(): void {
@@ -101,7 +105,8 @@ export class Screen {
   /** Fills the frame and tells the Mac the new size. */
   fit(): void {
     this.element.style.height = `${this.frameHeight()}px`
-    this.element.style.transform = ''
+    this.panned = false
+    this.moveTo(0)
     this.fitAddon.fit()
     this.connection.resize(this.terminal.cols, this.terminal.rows)
   }
@@ -111,11 +116,7 @@ export class Screen {
    * Moves the terminal up just enough to show its last written line.
    */
   keepVisible(): void {
-    const hidden = this.element.clientHeight - this.frameHeight()
-    if (hidden <= 0) return
-    const used = (this.lastUsedRow() + 2) * this.lineHeight()
-    const offset = Math.min(hidden, Math.max(0, used - this.frameHeight()))
-    this.element.style.transform = `translateY(${-offset}px)`
+    if (!this.panned) this.moveTo(this.lastOffset())
   }
 
   dispose(): void {
@@ -130,6 +131,38 @@ export class Screen {
     return this.element.parentElement!.clientHeight
   }
 
+  private scrolledToEnd(): boolean {
+    const buffer = this.terminal.buffer.active
+    return buffer.viewportY >= buffer.baseY
+  }
+
+  /** The offset that shows the last written line. It is 0 without a keyboard. */
+  private lastOffset(): number {
+    const hidden = this.element.clientHeight - this.frameHeight()
+    if (hidden <= 0) return 0
+    const used = (this.lastUsedRow() + 2) * this.lineHeight()
+    return Math.min(hidden, Math.max(0, used - this.frameHeight()))
+  }
+
+  private moveTo(offset: number): void {
+    this.offset = offset
+    this.element.style.transform = offset ? `translateY(${-offset}px)` : ''
+  }
+
+  /**
+   * Scrolls the part of the terminal that the phone keyboard hides, and returns
+   * the lines that are left over.
+   */
+  private pan(lines: number): number {
+    const last = this.lastOffset()
+    // On the way down, the history comes before the end of the screen.
+    if (last === 0 || (lines > 0 && !this.ownsScroll && !this.scrolledToEnd())) return lines
+    const wanted = this.offset + lines * this.lineHeight()
+    this.panned = true
+    this.moveTo(Math.min(last, Math.max(0, wanted)))
+    return Math.trunc((wanted - this.offset) / this.lineHeight())
+  }
+
   private lastUsedRow(): number {
     const buffer = this.terminal.buffer.active
     let row = this.terminal.rows - 1
@@ -142,7 +175,9 @@ export class Screen {
     return (screen?.clientHeight ?? 0) / this.terminal.rows || 16
   }
 
-  private scroll(lines: number): void {
+  private scroll(wanted: number): void {
+    const lines = this.pan(wanted)
+    if (lines === 0) return
     if (!this.ownsScroll) {
       this.terminal.scrollLines(lines)
       return

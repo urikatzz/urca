@@ -4,15 +4,16 @@ import type { Status } from './connection'
 import { Icon } from './Icon'
 import { Screen } from './screen'
 
-const KEYS: { label: string; name: string; data: string }[] = [
+// Drawn arrows, because Android's own are tiny.
+const KEYS: { label: ReactNode; name: string; data: string }[] = [
   { label: 'Esc', name: 'Escape', data: '\x1b' },
   { label: 'Tab', name: 'Tab', data: '\t' },
-  { label: '⇧Tab', name: 'Shift Tab', data: '\x1b[Z' },
-  { label: '↑', name: 'Up', data: '\x1b[A' },
-  { label: '↓', name: 'Down', data: '\x1b[B' },
-  { label: '←', name: 'Left', data: '\x1b[D' },
-  { label: '→', name: 'Right', data: '\x1b[C' },
-  { label: '⏎', name: 'Enter', data: '\r' },
+  { label: <><Icon name="shift" />Tab</>, name: 'Shift Tab', data: '\x1b[Z' },
+  { label: <Icon name="up" />, name: 'Up', data: '\x1b[A' },
+  { label: <Icon name="down" />, name: 'Down', data: '\x1b[B' },
+  { label: <Icon name="left" />, name: 'Left', data: '\x1b[D' },
+  { label: <Icon name="right" />, name: 'Right', data: '\x1b[C' },
+  { label: 'Enter', name: 'Enter', data: '\r' },
   { label: '^C', name: 'Control C', data: '\x03' },
 ]
 
@@ -116,14 +117,18 @@ export function TerminalView({ session, harnessName, children }: Props) {
           value={draft}
           placeholder={prompt}
           aria-label={prompt}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            // In an empty box the phone's Enter key answers the agent's question.
+            if (draft === '' && e.target.value === '\n') screen.current?.type('\r')
+            else setDraft(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || matchMedia('(pointer: coarse)').matches) return
             e.preventDefault()
             send()
           }}
         />
-        <button type="submit" aria-label="Send" onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
+        <button type="submit" aria-label="Send" onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
       </form>
     </section>
   )
