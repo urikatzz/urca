@@ -57,15 +57,19 @@ const (
 	CommandsFromOMP    CommandProtocol = "omp"
 )
 
-// CommandSource finds the commands and skills that the owner added.
+// CommandSource finds the commands and skills that the owner or a project added.
 type CommandSource struct {
-	// Protocol and Args start the CLI to ask it. No model is called.
+	// Protocol and Args start the CLI to ask it. No model is called. It is only
+	// asked in the home folder: in a project it could run the project's own code
+	// before the owner has said that the project can be trusted.
 	Protocol CommandProtocol
 	Args     []string
-	// Files are patterns below the home or project folder. Each file is a command.
+	// Files are patterns of files that are a command each. They are only read. With
+	// a Protocol they are for the project, and without one also for the home folder.
 	Files []string
-	// Skills is a folder below the home folder with a SKILL.md for each command.
-	Skills string
+	// Skills are patterns of SKILL.md files, and SkillPrefix goes before their names.
+	Skills      []string
+	SkillPrefix string
 }
 
 // Ids become part of session names, tmux output and folder names.

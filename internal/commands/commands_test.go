@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"urca/internal/harness"
@@ -81,23 +82,51 @@ func TestOMPOptions(t *testing.T) {
 	}
 }
 
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFilesAndSkills(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
-	for path, text := range map[string]string{
-		filepath.Join(home, "skills/a/b/SKILL.md"): "---\nname: My_Skill\ndescription: \"Does: things\"\n---\nname: no\n",
-		filepath.Join(project, "cmd/ship.md"):      "---\ndescription: Ship it\n---\n",
-	} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	write(t, filepath.Join(home, "skills/a/SKILL.md"), "---\nname: My_Skill\ndescription: \"Does: things\"\n---\nname: no\n")
+	write(t, filepath.Join(project, "cmd/ship.md"), "---\ndescription: Ship it\n---\n")
+	write(t, filepath.Join(project, "cmd/sub/deep.md"), "no front matter")
+	if err := syscall.Mkfifo(filepath.Join(project, "cmd/pipe.md"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	c := NewCatalog(one{harness.Harness{ID: "x", Commands: harness.CommandSource{Files: []string{"cmd/*.md"}, Skills: "skills"}}}, home)
+	c := NewCatalog(one{harness.Harness{ID: "x", Commands: harness.CommandSource{
+		Files: []string{"cmd/*.md", "cmd/*/*.md"}, Skills: []string{"skills/*/SKILL.md"}, SkillPrefix: "skill:"}}}, home)
 	all := c.List(t.Context(), "x", project)
-	if len(all) != 2 || find(t, all, "my-skill").Description != "Does: things" || find(t, all, "ship").Description != "Ship it" {
+	if len(all) != 3 || find(t, all, "skill:my-skill").Description != "Does: things" || find(t, all, "ship").Description != "Ship it" {
 		t.Fatalf("%+v", all)
+	}
+	find(t, all, "sub:deep")
+}
+
+// A CLI that starts in a project may run code from it, so it must not start there.
+func TestCLIIsNeverStartedInTheProject(t *testing.T) {
+	home, project := t.TempDir(), t.TempDir()
+	path := filepath.Join(t.TempDir(), "cli")
+	write(t, path, "#!/bin/sh\npwd > '"+filepath.Join(home, "where")+"'\necho '{\"id\":\"commands\",\"data\":{\"commands\":[{\"name\":\"asked\"}]}}'\nsleep 30\n")
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(project, "cmd/mine.md"), "x")
+	c := NewCatalog(one{harness.Harness{ID: "pi", Command: path, Commands: harness.CommandSource{
+		Protocol: harness.CommandsFromPi, Files: []string{"cmd/*.md"}}}}, home)
+	all := c.List(t.Context(), "pi", project)
+	find(t, all, "asked")
+	find(t, all, "mine")
+	where, _ := os.ReadFile(filepath.Join(home, "where"))
+	real, _ := filepath.EvalSymlinks(home)
+	if got := strings.TrimSpace(string(where)); got != home && got != real {
+		t.Errorf("started in %q", got)
 	}
 }
 

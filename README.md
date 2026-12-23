@@ -44,6 +44,13 @@ unless you [sign your build](docs/details.md#signing).
 **Keep the link private.** Whoever has it and your Tailscale login controls a terminal on
 your Mac. Never use `tailscale funnel` for Urca: that would put it on the public internet.
 
+**Lost your phone?** Remove it in Tailscale, then make a new key, which signs out every
+device:
+
+```sh
+rm ~/.config/urca/key && urca link && urca autostart on
+```
+
 ## Stop
 
 ```sh

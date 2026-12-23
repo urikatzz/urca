@@ -1,6 +1,7 @@
 module urca
 
-go 1.26
+// The first release with fixes for all known problems in the parts Urca uses.
+go 1.26.12
 
 require (
 	github.com/coder/websocket v1.8.17

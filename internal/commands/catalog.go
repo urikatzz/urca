@@ -55,65 +55,62 @@ type Harnesses interface {
 	Find(id string) (harness.Harness, error)
 }
 
-// Catalog joins the built-in commands with the ones the owner added.
+// Catalog joins the built-in commands with the ones that were added.
 type Catalog struct {
 	harnesses Harnesses
 	home      string
 
 	mu    sync.Mutex
-	cache map[string]*entry
+	cache map[string]*report
 }
 
-// entry has its own lock, so a slow CLI does not hold up the others.
-type entry struct {
+// report is what a CLI said about itself. It has its own lock, so a slow CLI does
+// not hold up the others.
+type report struct {
 	mu       sync.Mutex
 	commands []Command
 	readAt   time.Time
 }
 
-// NewCatalog returns a Catalog that looks for added commands in home.
+// NewCatalog returns a Catalog that looks for the owner's commands in home.
 func NewCatalog(harnesses Harnesses, home string) *Catalog {
-	return &Catalog{harnesses: harnesses, home: home, cache: map[string]*entry{}}
+	return &Catalog{harnesses: harnesses, home: home, cache: map[string]*report{}}
 }
 
 // List returns the commands of a harness in a folder, in alphabetical order. If
-// the CLI cannot be asked, the built-in ones are still there.
+// the CLI cannot be asked, the others are still there.
 func (c *Catalog) List(ctx context.Context, harnessID, folder string) []Command {
 	h, err := c.harnesses.Find(harnessID)
 	if err != nil {
 		return []Command{}
 	}
+	if h.Commands.Protocol == "" {
+		return merge(fromFiles(h.Commands, folder, c.home), builtin[harnessID])
+	}
+	return merge(c.reported(ctx, h), fromFiles(h.Commands, folder), builtin[harnessID])
+}
+
+func (c *Catalog) reported(ctx context.Context, h harness.Harness) []Command {
 	c.mu.Lock()
-	key := harnessID + "|" + folder
-	e := c.cache[key]
-	if e == nil {
-		e = &entry{}
-		c.cache[key] = e
+	r := c.cache[h.ID]
+	if r == nil {
+		r = &report{}
+		c.cache[h.ID] = r
 	}
 	c.mu.Unlock()
 
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if time.Since(e.readAt) < keepFor {
-		return e.commands
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if time.Since(r.readAt) < keepFor {
+		return r.commands
 	}
-	added, err := c.added(ctx, h, folder)
-	found := merge(added, builtin[harnessID])
+	found, err := ask(ctx, h, c.home)
 	if err != nil {
-		log.Printf("read the commands of %s: %v", harnessID, err)
-		return found // Try again next time.
+		log.Printf("read the commands of %s: %v", h.ID, err)
+		return nil // Try again next time.
 	}
-	e.commands, e.readAt = found, time.Now()
+	r.commands, r.readAt = found, time.Now()
 	return found
-}
-
-func (c *Catalog) added(ctx context.Context, h harness.Harness, folder string) ([]Command, error) {
-	added := append(fromFiles(h.Commands.Files, c.home, folder), fromSkills(h.Commands.Skills, c.home)...)
-	if h.Commands.Protocol == "" {
-		return added, nil
-	}
-	reported, err := ask(ctx, h, folder)
-	return append(added, reported...), err
 }
 
 // merge keeps the first command of each name. It fills in what that one lacks.

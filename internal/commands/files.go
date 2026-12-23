@@ -2,46 +2,52 @@ package commands
 
 import (
 	"bufio"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"urca/internal/harness"
 )
 
-// fromFiles makes a command of each file that matches a pattern below a folder.
-func fromFiles(patterns []string, folders ...string) []Command {
+// fromFiles reads the commands and skills that are files below the folders. It
+// never runs anything, because a project can come from anywhere.
+func fromFiles(source harness.CommandSource, folders ...string) []Command {
 	var found []Command
 	for _, folder := range folders {
-		for _, pattern := range patterns {
-			paths, _ := filepath.Glob(filepath.Join(folder, pattern)) // The patterns are fixed and valid.
-			for _, path := range paths {
-				_, description := frontMatter(path)
-				name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-				found = append(found, Command{Name: name, Description: description})
+		each(folder, source.Files, func(path, inside string) {
+			_, description := frontMatter(path)
+			name := strings.TrimSuffix(inside, filepath.Ext(inside))
+			// CLIs write a command in a subfolder as folder:command.
+			name = strings.ReplaceAll(name, string(filepath.Separator), ":")
+			found = append(found, Command{Name: name, Description: description})
+		})
+		each(folder, source.Skills, func(path, _ string) {
+			if name, description := frontMatter(path); name != "" {
+				slug := strings.NewReplacer(" ", "-", "_", "-").Replace(strings.ToLower(name))
+				found = append(found, Command{Name: source.SkillPrefix + slug, Description: description})
 			}
-		}
+		})
 	}
 	return found
 }
 
-// fromSkills makes a command of each skill below home/folder.
-func fromSkills(folder, home string) []Command {
-	if folder == "" {
-		return nil
+// each calls use for every file that matches a pattern. inside is its path below
+// the fixed part of the pattern.
+func each(folder string, patterns []string, use func(path, inside string)) {
+	for _, pattern := range patterns {
+		fixed, _, _ := strings.Cut(pattern, "*")
+		base := filepath.Join(folder, fixed)
+		paths, _ := filepath.Glob(filepath.Join(folder, pattern)) // The patterns are fixed and valid.
+		for _, path := range paths {
+			// Opening something else, such as a pipe, could wait forever.
+			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			if inside, err := filepath.Rel(base, path); err == nil {
+				use(path, inside)
+			}
+		}
 	}
-	var found []Command
-	// A skill that cannot be read is only missing from the suggestions.
-	_ = filepath.WalkDir(filepath.Join(home, folder), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.Name() != "SKILL.md" {
-			return nil
-		}
-		if name, description := frontMatter(path); name != "" {
-			slug := strings.NewReplacer(" ", "-", "_", "-").Replace(strings.ToLower(name))
-			found = append(found, Command{Name: slug, Description: description})
-		}
-		return nil
-	})
-	return found
 }
 
 // frontMatter reads the name and description between the "---" lines at the top.

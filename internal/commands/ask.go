@@ -23,7 +23,7 @@ var protocols = map[harness.CommandProtocol]protocol{
 	harness.CommandsFromOMP:    {`{"id":"commands","type":"get_available_commands"}`, rpcAnswer},
 }
 
-// ask reads the commands from the CLI itself, in the folder it will work in.
+// ask reads the commands from the CLI itself. The folder must be one the owner trusts.
 func ask(ctx context.Context, h harness.Harness, folder string) ([]Command, error) {
 	p, ok := protocols[h.Commands.Protocol]
 	if !ok {

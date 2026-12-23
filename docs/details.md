@@ -37,7 +37,7 @@ new branch `urca/<name>`.
 
 Type `/` in the message box to see the agent's commands, then tap one. On a Mac, use the arrow keys and Tab or Enter; Esc closes the list. Commands with fixed values, such as `/effort`, go on to suggest those.
 
-Urca asks Claude, Pi and OMP for their commands in the session's folder, so your own skills and commands are included. This calls no model. For Hermes it reads your skills folder, and for OpenCode your command files. The agents' own commands also come from a list in `internal/commands/builtin.json`, which is the only source for Codex. A list is kept for five minutes, and typing sends nothing to the Mac.
+Urca asks Claude, Pi and OMP for their commands, so your own skills and commands are included. This calls no model. They are asked in your home folder, never in a project, because a project from somebody else could otherwise run code before you have said that you trust it. A project's own commands and skills come from reading its files, as do your Hermes skills and OpenCode commands. The agents' built-in commands also come from a list in `internal/commands/builtin.json`, which is the only source for Codex. An answer is kept for five minutes, and typing sends nothing to the Mac.
 
 ## Pictures
 

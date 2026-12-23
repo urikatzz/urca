@@ -49,6 +49,10 @@ func NewHost(stateDir, socket string) (*Host, error) {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return nil, err
 	}
+	// Something else may have made it earlier, and the log in it is private too.
+	if err := os.Chmod(stateDir, 0o700); err != nil {
+		return nil, err
+	}
 	path := filepath.Join(stateDir, "tmux.conf")
 	if err := os.WriteFile(path, configFile, 0o600); err != nil {
 		return nil, err
