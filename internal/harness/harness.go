@@ -44,6 +44,28 @@ type Harness struct {
 	// RepaintsScreen is true for a CLI that draws its whole screen again when the
 	// width changes.
 	RepaintsScreen bool `json:"repaintsScreen,omitempty"`
+	// Commands says where the CLI's slash commands can be read, if anywhere.
+	Commands CommandSource `json:"-"`
+}
+
+// CommandProtocol is how a CLI answers a program that asks for its commands.
+type CommandProtocol string
+
+const (
+	CommandsFromClaude CommandProtocol = "claude"
+	CommandsFromPi     CommandProtocol = "pi"
+	CommandsFromOMP    CommandProtocol = "omp"
+)
+
+// CommandSource finds the commands and skills that the owner added.
+type CommandSource struct {
+	// Protocol and Args start the CLI to ask it. No model is called.
+	Protocol CommandProtocol
+	Args     []string
+	// Files are patterns below the home or project folder. Each file is a command.
+	Files []string
+	// Skills is a folder below the home folder with a SKILL.md for each command.
+	Skills string
 }
 
 // Ids become part of session names, tmux output and folder names.

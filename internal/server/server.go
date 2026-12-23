@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"urca/internal/commands"
 	"urca/internal/config"
 	"urca/internal/harness"
 	"urca/internal/session"
@@ -19,6 +20,7 @@ import (
 type Sessions interface {
 	Launch(ctx context.Context, order session.Order) (session.Session, error)
 	List(ctx context.Context) ([]session.Session, error)
+	Find(ctx context.Context, name string) (session.Session, error)
 	Stop(ctx context.Context, name string) error
 	Worktrees() ([]session.Worktree, error)
 	RemoveWorktree(ctx context.Context, path string) (keptBranch string, err error)
@@ -32,6 +34,8 @@ type Catalog struct {
 	Folders   Folders
 	// IsRepository reports whether a project can have worktrees.
 	IsRepository func(project string) bool
+	// Commands lists the slash commands of a harness in a folder.
+	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
 }
 
 type server struct {
@@ -48,6 +52,7 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("GET /api/state", access.SignedIn(s.state))
 	mux.HandleFunc("POST /api/sessions", access.SignedIn(s.launch))
 	mux.HandleFunc("DELETE /api/sessions/{name}", access.SignedIn(s.stop))
+	mux.HandleFunc("GET /api/sessions/{name}/commands", access.SignedIn(s.commands))
 	mux.HandleFunc("GET /api/sessions/{name}/terminal", access.SignedIn(s.terminal))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
 	mux.HandleFunc("GET /api/folders", access.SignedIn(s.listFolders))
@@ -153,6 +158,15 @@ func (s *server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, created)
+}
+
+func (s *server) commands(w http.ResponseWriter, r *http.Request) {
+	found, err := s.sessions.Find(r.Context(), r.PathValue("name"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, s.catalog.Commands(r.Context(), found.HarnessID, found.Folder()))
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request) {

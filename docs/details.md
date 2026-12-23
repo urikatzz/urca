@@ -33,6 +33,12 @@ new branch `urca/<name>`.
   Urca refuses while a session uses it or something is not committed, and keeps the
   branch if it has commits that are not merged.
 
+## Command suggestions
+
+Type `/` in the message box to see the agent's commands, then tap one. On a Mac, use the arrow keys and Tab or Enter; Esc closes the list. Commands with fixed values, such as `/effort`, go on to suggest those.
+
+Urca asks Claude, Pi and OMP for their commands in the session's folder, so your own skills and commands are included. This calls no model. For Hermes it reads your skills folder, and for OpenCode your command files. The agents' own commands also come from a list in `internal/commands/builtin.json`, which is the only source for Codex. A list is kept for five minutes, and typing sends nothing to the Mac.
+
 ## Agents that work together
 
 Ask any agent for help from another: *"Ask Codex to investigate the failing test

@@ -199,6 +199,19 @@ func (m *Manager) RemoveWorktree(ctx context.Context, path string) (string, erro
 	return m.worktrees.Remove(ctx, tree)
 }
 
+// Find returns one session.
+func (m *Manager) Find(ctx context.Context, name string) (Session, error) {
+	sessions, err := m.host.List(ctx)
+	if err != nil {
+		return Session{}, err
+	}
+	i := slices.IndexFunc(sessions, func(s Session) bool { return s.Name == name })
+	if i < 0 {
+		return Session{}, ErrNotFound
+	}
+	return sessions[i], nil
+}
+
 // Stop ends a session and the CLI in it.
 func (m *Manager) Stop(ctx context.Context, name string) error {
 	if err := m.requireOwn(ctx, name); err != nil {
@@ -216,14 +229,8 @@ func (m *Manager) Attach(ctx context.Context, name string, cols, rows int) (Term
 }
 
 func (m *Manager) requireOwn(ctx context.Context, name string) error {
-	sessions, err := m.host.List(ctx)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(sessions, func(s Session) bool { return s.Name == name }) {
-		return ErrNotFound
-	}
-	return nil
+	_, err := m.Find(ctx, name)
+	return err
 }
 
 func randomID() string {

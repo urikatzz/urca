@@ -1,3 +1,5 @@
+import type { Command } from './suggest'
+
 export type Session = {
   name: string
   harness: string
@@ -44,6 +46,8 @@ export const launch = async (order: Order): Promise<Session> =>
 /** Returns the branch if it was kept because it has unmerged commits. */
 export const removeWorktree = async (path: string): Promise<string> =>
   (await (await call(withPath('/api/worktrees', path), { method: 'DELETE' })).json()).keptBranch
+export const loadCommands = async (name: string): Promise<Command[]> =>
+  (await call(`/api/sessions/${encodeURIComponent(name)}/commands`)).json()
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 

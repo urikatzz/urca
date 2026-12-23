@@ -24,7 +24,7 @@ For agents:
   result [--wait 90s] <job>    Show a worker's state and output
 `
 
-var commands = map[string]func(app, []string) error{
+var subcommands = map[string]func(app, []string) error{
 	"init":          app.init,
 	"install-skill": app.installSkill,
 	"serve":         app.serve,
@@ -42,7 +42,7 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	run, known := commands[os.Args[1]]
+	run, known := subcommands[os.Args[1]]
 	if !known {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)

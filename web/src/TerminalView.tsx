@@ -3,6 +3,9 @@ import type { Session } from './api'
 import type { Status } from './connection'
 import { Icon } from './Icon'
 import { Screen } from './screen'
+import { isComplete, suggest, type Suggestion } from './suggest'
+import { Suggestions } from './Suggestions'
+import { useCommands } from './useCommands'
 
 // Drawn arrows, because Android's own are tiny.
 const KEYS: { label: ReactNode; name: string; data: string }[] = [
@@ -38,6 +41,24 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const prompt = isShell ? 'Type a command' : `Message ${harnessName}`
   const draftKey = `urca-draft-${session.name}`
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '')
+  /** The draft for which the owner chose or closed the suggestions. */
+  const [settled, setSettled] = useState(draft)
+  const [selected, setSelected] = useState(0)
+  const isCommand = !isShell && /^\/\S*( \S*)?$/.test(draft)
+  const commands = useCommands(session.name, isCommand)
+  const suggestions = isCommand && draft !== settled ? suggest(draft, commands ?? []) : []
+  const listId = `commands-${session.name}`
+
+  const edit = (text: string): void => {
+    setDraft(text)
+    setSelected(0)
+  }
+  const choose = ({ text }: Suggestion): void => {
+    edit(text)
+    // After a command with values, go on to suggest those.
+    if (!text.endsWith(' ')) setSettled(text)
+    box.current?.focus()
+  }
 
   useEffect(() => {
     if (draft) localStorage.setItem(draftKey, draft)
@@ -100,6 +121,9 @@ export function TerminalView({ session, harnessName, children }: Props) {
         {!atBottom && (
           <button className="latest" onClick={() => { screen.current?.scrollToBottom(); setAtBottom(true) }}>↓ Latest</button>
         )}
+        {(suggestions.length > 0 || (isCommand && !commands)) && (
+          <Suggestions id={listId} items={suggestions} selected={selected} loading={!commands} onChoose={choose} />
+        )}
       </div>
       <div className="keys">
         {KEYS.map((key) => (
@@ -120,9 +144,25 @@ export function TerminalView({ session, harnessName, children }: Props) {
           onChange={(e) => {
             // In an empty box the phone's Enter key answers the agent's question.
             if (draft === '' && e.target.value === '\n') screen.current?.type('\r')
-            else setDraft(e.target.value)
+            else edit(e.target.value)
           }}
+          role="combobox"
+          aria-expanded={suggestions.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={suggestions.length > 0 ? `${listId}-${selected}` : undefined}
+          autoCapitalize={draft.startsWith('/') ? 'none' : 'sentences'}
           onKeyDown={(e) => {
+            if (suggestions.length > 0 && !e.nativeEvent.isComposing) {
+              const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+              const accept = e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !isComplete(draft, suggestions))
+              if (step) setSelected((selected + step + suggestions.length) % suggestions.length)
+              if (accept) choose(suggestions[selected]!)
+              if (e.key === 'Escape') setSettled(draft)
+              if (step || accept || e.key === 'Escape') {
+                e.preventDefault()
+                return
+              }
+            }
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || matchMedia('(pointer: coarse)').matches) return
             e.preventDefault()
             send()

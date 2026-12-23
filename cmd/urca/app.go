@@ -16,6 +16,7 @@ import (
 
 	"github.com/mdp/qrterminal/v3"
 
+	"urca/internal/commands"
 	"urca/internal/config"
 	"urca/internal/folders"
 	"urca/internal/harness"
@@ -88,7 +89,8 @@ func (a app) serve(args []string) error {
 	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)))
 	access := server.NewAccess(token, a.config.Owner, a.config.PublicOrigin, *port)
 	handler := server.New(access, manager,
-		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: browser, IsRepository: worktree.IsRepository}, page)
+		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: browser, IsRepository: worktree.IsRepository,
+			Commands: commands.NewCatalog(a.harnesses, home).List}, page)
 
 	// Loopback only: other devices have to come through Tailscale Serve.
 	address := net.JoinHostPort("127.0.0.1", *port)
