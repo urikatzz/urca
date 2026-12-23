@@ -6,6 +6,8 @@ Urca opens Claude Code, Codex, Pi, OMP, Hermes, OpenCode or a plain terminal in 
 your projects. Switch between agents with tabs, give each one its own git worktree, and
 close the app whenever you like: they keep working.
 
+<img src="docs/diagram.svg" width="100%" alt="Your phone reaches Urca on your Mac through your own Tailscale network. Urca checks every request, and the agents keep running in tmux when you close the app.">
+
 ## No data collection
 
 Urca collects nothing about you. It has no analytics, no crash reports, no account and no
