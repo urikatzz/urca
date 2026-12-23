@@ -20,6 +20,8 @@ import (
 const (
 	branchPrefix = "urca/"
 	stopDelay    = 5 * time.Second
+
+	answerTimeout = 8 * time.Second
 )
 
 // Store implements session.Worktrees with folders at root/<project>/<name>.
@@ -43,11 +45,8 @@ func (s *Store) Create(ctx context.Context, project, label string) (session.Work
 	if !IsRepository(project) {
 		return session.Worktree{}, session.Refusal("This project is not a git repository, so it cannot have worktrees.")
 	}
-	if _, err := git(ctx, project, "rev-parse", "--quiet", "--verify", "HEAD"); err != nil {
-		if ctx.Err() != nil {
-			return session.Worktree{}, ctx.Err()
-		}
-		return session.Worktree{}, session.Refusal("This project has no commits yet. Make a first commit, then try again.")
+	if err := requireCommit(ctx, project); err != nil {
+		return session.Worktree{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,6 +61,23 @@ func (s *Store) Create(ctx context.Context, project, label string) (session.Work
 	w := session.Worktree{Name: name, Path: filepath.Join(group, name), Project: project}
 	_, err = git(ctx, project, "worktree", "add", "--quiet", "--no-track", "-b", branchPrefix+name, w.Path, "HEAD")
 	return w, err
+}
+
+func requireCommit(ctx context.Context, project string) error {
+	// This takes milliseconds, unless macOS holds git back until the owner
+	// answers its question about the Documents folder.
+	quick, cancel := context.WithTimeout(ctx, answerTimeout)
+	defer cancel()
+	_, err := git(quick, project, "rev-parse", "--quiet", "--verify", "HEAD")
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case quick.Err() != nil:
+		return session.Refusal("The Mac does not let Urca open this project yet. Look for a question about urca on its screen and choose Allow.")
+	}
+	return session.Refusal("This project has no commits yet. Make a first commit, then try again.")
 }
 
 func freeName(ctx context.Context, project, group, label string) (string, error) {

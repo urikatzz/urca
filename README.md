@@ -38,7 +38,7 @@ Scan the code, then choose **Add to Home screen** in the browser menu. In the ap
 On the Mac itself, run `urca link --local` and open the link.
 
 If macOS asks whether `urca` may open your Documents folder, allow it. Until then,
-sessions in projects stored there stay blank.
+sessions in projects stored there stay blank. It asks again after each update.
 
 **Keep the link private.** Whoever has it and your Tailscale login controls a terminal on
 your Mac. Never use `tailscale funnel` for Urca: that would put it on the public internet.
