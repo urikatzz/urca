@@ -1,44 +1,95 @@
-/** Which sessions are on screen. An empty name is a pane waiting for a choice. */
-export type Layout = { panes: string[]; focus: number }
+/**
+ * Which sessions are on screen: up to two columns, each with up to two panes, one
+ * above the other. An empty name is a pane waiting for a choice. The focus counts
+ * the panes column by column.
+ */
+export type Layout = { columns: string[][]; focus: number }
+/** Where a dragged session goes in a pane. 'onto' takes the whole pane. */
+export type Side = 'left' | 'right' | 'top' | 'bottom' | 'onto'
 
-export const MOST_PANES = 4
-export const NOTHING: Layout = { panes: [''], focus: 0 }
+const MOST_COLUMNS = 2
+const MOST_ROWS = 2
+export const NOTHING: Layout = { columns: [['']], focus: 0 }
 
 const PREFIX = '#/s/'
+
+export const panesOf = ({ columns }: Layout): string[] => columns.flat()
 
 /** The layout lives in the address, so the phone's back button and a reload work. */
 export function fromHash(hash: string): Layout {
   if (!hash.startsWith(PREFIX)) return NOTHING
-  const panes = hash.slice(PREFIX.length).split(',').map(decodeURIComponent).slice(0, MOST_PANES)
-  return { panes, focus: 0 }
+  const listed = hash.slice(PREFIX.length).split(',').map((column) => column.split('/').map(decodeURIComponent).filter(Boolean))
+  const columns: string[][] = []
+  // Older addresses list up to four panes row by row, which this puts in two columns.
+  listed.filter((column) => column.length > 0).forEach((column, i) => (columns[i % MOST_COLUMNS] ??= []).push(...column))
+  return columns.length > 0 ? { columns: columns.map((column) => column.slice(0, MOST_ROWS)), focus: 0 } : NOTHING
 }
 
-export const toHash = ({ panes }: Layout): string =>
-  panes.some(Boolean) ? PREFIX + panes.map(encodeURIComponent).join(',') : ''
+export const toHash = (layout: Layout): string =>
+  panesOf(layout).some(Boolean) ? PREFIX + layout.columns.map((column) => column.map(encodeURIComponent).join('/')).join(',') : ''
+
+const swap = (columns: string[][], index: number, name: string): string[][] => {
+  let at = 0
+  return columns.map((column) => column.map((pane) => (at++ === index ? name : pane)))
+}
+
+const without = (columns: string[][], name: string): string[][] =>
+  columns.map((column) => column.filter((pane) => pane !== name)).filter((column) => column.length > 0)
+
+const focusOn = (columns: string[][], name: string): Layout => ({ columns, focus: columns.flat().indexOf(name) })
 
 /** Shows a session in the focused pane, or goes to the pane that has it already. */
 export function open(layout: Layout, name: string): Layout {
-  const at = layout.panes.indexOf(name)
-  if (at >= 0) return { ...layout, focus: at }
-  return { ...layout, panes: layout.panes.map((pane, i) => (i === layout.focus ? name : pane)) }
+  const at = panesOf(layout).indexOf(name)
+  return at >= 0 ? { ...layout, focus: at } : { ...layout, columns: swap(layout.columns, layout.focus, name) }
 }
 
 /** Puts another session in a pane, or closes the pane if there is none to show. */
 export const replace = (layout: Layout, index: number, name?: string): Layout =>
-  name ? { ...layout, panes: layout.panes.map((pane, i) => (i === index ? name : pane)) } : close(layout, index)
+  name ? { ...layout, columns: swap(layout.columns, index, name) } : close(layout, index)
 
-/** Adds an empty pane, or goes to the one there is. */
-export function split(layout: Layout): Layout {
-  const waiting = layout.panes.indexOf('')
-  if (waiting >= 0) return { ...layout, focus: waiting }
-  if (layout.panes.length >= MOST_PANES) return layout
-  return { panes: [...layout.panes, ''], focus: layout.panes.length }
+/**
+ * Moves a session to a side of a pane, or onto it. A session that leaves its own pane
+ * makes room for `next`. Returns nothing when there is no room, or nothing to split.
+ */
+export function place(layout: Layout, name: string, target: number, side: Side, next?: string): Layout | undefined {
+  const there = panesOf(layout)[target]
+  if (there === undefined) return undefined
+  if (side === 'onto') {
+    if (there === name) return { ...layout, focus: target }
+    // Its old pane closes first, which can move the target.
+    const rest = without(layout.columns, name)
+    return focusOn(swap(rest, rest.flat().indexOf(there), name), name)
+  }
+  const beside = there === name ? next : there
+  if (!beside) return undefined
+  const before = there === name ? swap(layout.columns, target, beside) : without(layout.columns, name)
+  const x = before.findIndex((column) => column.includes(beside))
+  const y = before[x]!.indexOf(beside)
+  const sideways = side === 'left' || side === 'right'
+  if (sideways ? before.length >= MOST_COLUMNS : before[x]!.length >= MOST_ROWS) return undefined
+  const after = side === 'right' || side === 'bottom' ? 1 : 0
+  const columns = sideways
+    ? before.toSpliced(x + after, 0, [name])
+    : before.with(x, before[x]!.toSpliced(y + after, 0, name))
+  return focusOn(columns, name)
+}
+
+/** The side whose edge is nearest to a point, given as parts of the width and height. */
+export function nearest(x: number, y: number, sides: readonly Side[]): Side | undefined {
+  const distance: Record<Side, number> = { left: x, right: 1 - x, top: y, bottom: 1 - y, onto: 1 }
+  return [...sides].sort((a, b) => distance[a] - distance[b])[0]
 }
 
 /** Closes a pane. The session in it keeps running. */
 export function close(layout: Layout, index: number): Layout {
-  const panes = layout.panes.filter((_, i) => i !== index)
-  if (panes.length === 0) return NOTHING
+  let at = 0
+  const columns = layout.columns.map((column) => column.filter(() => at++ !== index)).filter((column) => column.length > 0)
+  if (columns.length === 0) return NOTHING
   const focus = layout.focus > index ? layout.focus - 1 : layout.focus
-  return { panes, focus: Math.min(focus, panes.length - 1) }
+  return { columns, focus: Math.min(focus, columns.flat().length - 1) }
 }
+
+/** The place of each pane in a grid of two rows. A pane alone in its column is as high as both. */
+export const areas = ({ columns }: Layout): { gridColumn: number; gridRow: string }[] =>
+  columns.flatMap((column, x) => column.map((_, y) => ({ gridColumn: x + 1, gridRow: column.length === 1 ? '1 / -1' : `${y + 1}` })))

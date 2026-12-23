@@ -117,7 +117,7 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
   dialog.tall { height: 92dvh; }
 }
 
-.pane { height: 100%; min-height: 0; background: var(--sea); }
+.pane { position: relative; height: 100%; min-height: 0; background: var(--sea); }
 .empty { align-content: center; gap: 16px; text-align: center; }
 .empty img { border-radius: 20px; }
 .empty p { margin: 0; }
@@ -224,6 +224,14 @@ p.suggestions { padding: 14px; }
 /* A closed list or panel leaves only its buttons. */
 .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
 .rail .square { width: 40px; }
+/* Covers a pane while a tab is dragged, and shows where it would go. */
+.drop { position: absolute; z-index: 3; inset: 0; }
+.drop i { position: absolute; inset: 0; border: 2px solid var(--coral); border-radius: 12px; background: rgb(255 122 89 / .2); pointer-events: none; transition: inset .12s; }
+.drop .left { right: 50%; }
+.drop .right { left: 50%; }
+.drop .top { bottom: 50%; }
+.drop .bottom { top: 50%; }
+@media (prefers-reduced-motion: reduce) { .drop i { transition: none; } }
 /* Wider than the border it stands on, so that it is easy to grab. */
 .resizer { position: absolute; z-index: 1; touch-action: none; }
 .resizer.x { top: 0; width: 9px; height: 100%; margin-left: -5px; cursor: col-resize; }
@@ -243,7 +251,6 @@ p.suggestions { padding: 14px; }
   .app { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); }
   .app aside, .viewing aside { display: flex; border-right: 1px solid var(--line); }
   .app main { position: relative; display: grid; gap: 1px; background: var(--line); grid-auto-rows: minmax(0, 1fr); }
-  [data-panes="3"] .pane:nth-of-type(3) { grid-column: 1 / -1; }
   .app > .panel, main + .rail { border-left: 1px solid var(--line); }
   .rail:first-child { border-right: 1px solid var(--line); }
   @media (pointer: fine) {
@@ -253,7 +260,7 @@ p.suggestions { padding: 14px; }
   /* Each area drops words when it is dragged narrow. */
   aside, .pane { container-type: inline-size; }
   @container (max-width: 300px) { aside > header .word { display: none; } }
-  @container (max-width: 480px) { .bar .word, .bar .where { display: none; } .bar .quiet { padding: 8px; } }
+  @container (max-width: 480px) { .bar .where { display: none; } }
   .pane.focused { box-shadow: inset 0 2px 0 var(--coral); }
   .back { display: none; }
   .where { display: block; }

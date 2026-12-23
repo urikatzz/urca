@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { addProject, explain, folderName, launch, loadState, removeProject, removeWorktree, SignedOut, stop, type Place, type Session, type State } from './api'
-import { close, MOST_PANES, NOTHING, open, replace, split } from './layout'
+import { areas, close, NOTHING, open, panesOf, place, replace } from './layout'
+import { useDrag } from './drag'
+import { DropZone } from './DropZone'
 import { Dialog } from './Dialog'
 import { NewSession } from './NewSession'
 import { Icon } from './Icon'
@@ -32,6 +34,8 @@ export function App() {
   const [startingIn, setStartingIn] = useState('')
   const [layout, changeLayout] = useLayout()
   const wide = useWide()
+  /** The session whose tab is being dragged. */
+  const [dragged, setDragged] = useDrag()
   const [sizes, resize] = useSizes()
   /** The panel of a phone, which covers the terminal. */
   const [sheet, setSheet] = useState(false)
@@ -91,16 +95,21 @@ export function App() {
       await refresh()
       changeLayout((now) => open(now, created.name))
     })
+  const onScreen = panesOf(layout)
   const tabsOf = (project: string): Session[] =>
     state.sessions.filter((s) => s.project === project).sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.name.localeCompare(b.name))
+  /** The tab next to a session that is not on screen yet. */
+  const nextTo = ({ name, project }: Session): string | undefined => {
+    const tabs = tabsOf(project)
+    const at = tabs.findIndex((s) => s.name === name)
+    return [...tabs.slice(0, at).reverse(), ...tabs.slice(at + 1)].find((s) => !onScreen.includes(s.name))?.name
+  }
   /** Stops a session and shows the tab next to it. */
-  const end = ({ name, project }: Session, pane: number): Promise<void> =>
+  const end = (session: Session, pane: number): Promise<void> =>
     attempt(async () => {
-      const tabs = tabsOf(project)
-      const at = tabs.findIndex((s) => s.name === name)
-      const next = [...tabs.slice(0, at).reverse(), ...tabs.slice(at + 1)].find((s) => !layout.panes.includes(s.name))
-      await stop(name)
-      changeLayout((now) => replace(now, pane, next?.name))
+      const next = nextTo(session)
+      await stop(session.name)
+      changeLayout((now) => replace(now, pane, next))
       await refresh()
     })
   const deleteWorktree = (path: string): void =>
@@ -113,15 +122,20 @@ export function App() {
 
   const find = (name: string) => state.sessions.find((s) => s.name === name)
   // A phone shows one terminal at a time, whatever the address says.
-  const panes = layout.panes.map((name, index) => ({ session: find(name), index })).filter((p) => wide || p.index === layout.focus)
+  const places = areas(layout)
+  const panes = onScreen.map((name, index) => ({ session: find(name), index })).filter((p) => wide || p.index === layout.focus)
   const viewing = panes.some((p) => p.session)
 
   /** The panel follows the pane in use. */
-  const inUse = find(layout.panes[layout.focus] ?? '') ?? panes.find((p) => p.session)?.session
-  const rows = panes.length > 2
-  const area = wide && panes.length > 1
-    ? { gridTemplateColumns: shares(sizes.column), gridTemplateRows: rows ? shares(sizes.row) : undefined }
+  const inUse = find(onScreen[layout.focus] ?? '') ?? panes.find((p) => p.session)?.session
+  const twoColumns = wide && layout.columns.length > 1
+  /** The columns with one pane above another. */
+  const stacked = wide ? layout.columns.flatMap((column, x) => (column.length > 1 ? [x] : [])) : []
+  const area = wide
+    ? { gridTemplateColumns: twoColumns ? shares(sizes.column) : undefined, gridTemplateRows: stacked.length > 0 ? shares(sizes.row) : undefined }
     : undefined
+  const middle = twoColumns ? `${sizes.column * 100}%` : '100%'
+  const moving = wide && dragged ? find(dragged) : undefined
 
   return (
     <div className={viewing ? 'app viewing' : 'app'} style={wide ? { gridTemplateColumns: appColumns(sizes) } : undefined}>
@@ -141,18 +155,19 @@ export function App() {
         <Usage visible={wide || !viewing} harnessName={harnessName} />
         <ProjectList
           state={state}
-          shown={layout.panes}
+          shown={onScreen}
           onOpen={(name) => changeLayout((now) => open(now, name))}
+          onDrag={wide ? setDragged : undefined}
           onStart={setStartingIn}
         />
       </aside>}
-      <main data-panes={panes.length} style={area}>
+      <main style={area}>
         {panes.map(({ session, index }) => {
           const focus = (): void => changeLayout((now) => (now.focus === index ? now : { ...now, focus: index }))
           const several = panes.length > 1
           const closePane = several ? () => changeLayout((now) => close(now, index)) : undefined
           return (
-            <div key={session?.name ?? `empty-${index}`} className={several && index === layout.focus ? 'pane focused' : 'pane'} onPointerDownCapture={focus} onFocusCapture={focus}>
+            <div key={session?.name ?? `empty-${index}`} className={several && index === layout.focus ? 'pane focused' : 'pane'} style={wide ? places[index] : undefined} onPointerDownCapture={focus} onFocusCapture={focus}>
               {session ? (
                 <TerminalView session={session} harnessName={harnessName(session.harness)}>
                   <TabBar
@@ -163,8 +178,7 @@ export function App() {
                     onSwitch={(name) => changeLayout((now) => open({ ...now, focus: index }, name))}
                     onAdd={() => setStartingIn(session.project)}
                     onStop={() => void end(session, index)}
-                    onSplit={wide && panes.length < MOST_PANES ? () => changeLayout(split) : undefined}
-                    onHide={closePane}
+                    onDrag={wide ? setDragged : undefined}
                     onPanel={wide ? undefined : () => setSheet(true)}
                   />
                 </TerminalView>
@@ -175,21 +189,31 @@ export function App() {
                   {closePane && <button onClick={closePane}>Close this pane</button>}
                 </div>
               )}
+              {moving && (
+                <DropZone
+                  result={(side) => place(layout, moving.name, index, side, nextTo(moving))}
+                  onDrop={(next) => { setDragged(''); changeLayout(() => next) }}
+                />
+              )}
             </div>
           )
         })}
-        {area && (
+        {twoColumns && (
           <Resizer
             label="Width of the panes" axis="x" value={sizes.column} limits={LIMITS.column} step={0.02}
-            style={{ left: `${sizes.column * 100}%`, height: rows && panes.length === 3 ? `${sizes.row * 100}%` : '100%' }}
+            style={{ left: `${sizes.column * 100}%` }}
             measure={(p, box) => (p.clientX - box.left) / box.width}
             onChange={(column) => resize({ column })} onReset={() => resize({ column: DEFAULTS.column })}
           />
         )}
-        {area && rows && (
+        {stacked.length > 0 && (
           <Resizer
             label="Height of the panes" axis="y" value={sizes.row} limits={LIMITS.row} step={0.02}
-            style={{ top: `${sizes.row * 100}%` }}
+            style={{
+              top: `${sizes.row * 100}%`,
+              left: stacked[0] === 1 ? middle : 0,
+              width: stacked.length === 2 || !twoColumns ? '100%' : stacked[0] === 1 ? `calc(100% - ${middle})` : middle,
+            }}
             measure={(p, box) => (p.clientY - box.top) / box.height}
             onChange={(row) => resize({ row })} onReset={() => resize({ row: DEFAULTS.row })}
           />

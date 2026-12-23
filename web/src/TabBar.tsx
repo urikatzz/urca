@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { folderName, type Session } from './api'
+import { draggable } from './drag'
 import { Icon } from './Icon'
 import { SessionLabel } from './SessionLabel'
 
@@ -12,15 +13,13 @@ type Props = {
   onSwitch(name: string): void
   onAdd(): void
   onStop(): void
-  /** Only given when there is room for another pane. */
-  onSplit?(): void
-  /** Only given when there is more than one pane. */
-  onHide?(): void
+  /** Only given on a wide screen, where a tab can be dragged to split it. */
+  onDrag?(name: string): void
   /** Only given on a phone, where the panel has no place of its own. */
   onPanel?(): void
 }
 
-export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, onStop, onSplit, onHide, onPanel }: Props) {
+export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, onStop, onDrag, onPanel }: Props) {
   const active = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -40,7 +39,7 @@ export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, on
         {tabs.map((tab) => {
           const isCurrent = tab.name === current.name
           return (
-            <div key={tab.name} ref={isCurrent ? active : undefined} className={isCurrent ? 'tab current' : 'tab'}>
+            <div key={tab.name} ref={isCurrent ? active : undefined} className={isCurrent ? 'tab current' : 'tab'} {...draggable(tab.name, onDrag)}>
               <button aria-current={isCurrent} onClick={() => !isCurrent && onSwitch(tab.name)}>
                 <SessionLabel session={tab} harnessName={harnessName(tab.harness)} />
               </button>
@@ -51,8 +50,6 @@ export function TabBar({ current, tabs, harnessName, onBack, onSwitch, onAdd, on
       </nav>
       <button className="square" onClick={onAdd} aria-label={`New session in ${project}`}><Icon name="add" /></button>
       {onPanel && <button className="square" onClick={onPanel} aria-label="Files, changes and checks"><Icon name="panel" /></button>}
-      {onSplit && <button className="quiet" onClick={onSplit} aria-label="Split"><Icon name="split" /><span className="word">Split</span></button>}
-      {onHide && <button className="quiet" onClick={onHide}>Hide</button>}
     </header>
   )
 }

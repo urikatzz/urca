@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { folderName, type Session, type State } from './api'
+import { draggable } from './drag'
 import { Icon } from './Icon'
 import { SessionLabel } from './SessionLabel'
 
@@ -23,10 +24,12 @@ type Props = {
   state: State
   shown: string[]
   onOpen(session: string): void
+  /** Only given on a wide screen. */
+  onDrag?(session: string): void
   onStart(project: string): void
 }
 
-export function ProjectList({ state, shown, onOpen, onStart }: Props) {
+export function ProjectList({ state, shown, onOpen, onDrag, onStart }: Props) {
   const [search, setSearch] = useState('')
   const groups = group(state)
   const matches = groups.filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase()))
@@ -55,7 +58,7 @@ export function ProjectList({ state, shown, onOpen, onStart }: Props) {
               </div>
               <ul className="sessions">
                 {g.sessions.map((s) => (
-                  <li key={s.name}>
+                  <li key={s.name} {...draggable(s.name, onDrag)}>
                     <button aria-current={shown.includes(s.name)} onClick={() => onOpen(s.name)}>
                       <SessionLabel session={s} harnessName={harnessName(s.harness)} />
                       <time>{new Date(s.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>

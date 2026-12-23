@@ -8,9 +8,11 @@ touch screen, the keys above the box go straight to the agent; on a Mac, click t
 terminal and use the keyboard. Closing the app leaves the agent running, and opening
 the session again shows it as it is now. **×** on the open tab ends the agent.
 
-On a wide screen, **Split** shows up to four sessions next to each other: pick a
-session on the left for the new pane. **Hide** closes a pane and leaves its session
-running. Drag a border to resize the panes, the project list or the side
+On a wide screen, drag a tab into the terminal area to split it. The highlight shows
+where the session will go: left, right, top or bottom, up to two by two. Sessions in the
+project list can be dragged too, also from another project. To close a pane, drag its
+tab onto the tabs of another pane; its session keeps running.
+Drag a border to resize the panes, the project list or the side
 panel; double-click it to go back to the normal size. The buttons at the top of the list
 and of the panel hide them. This is remembered on each device.
 For Urca on the Mac itself, run `urca link --local` and open the link; in

@@ -20,7 +20,6 @@ const PATHS = {
   shift: 'M12 4.5L4.5 12H9v6.5h6V12h4.5z',
   up: 'M12 19V5M5.5 11.5L12 5l6.5 6.5',
   sidebar: 'M4 5h16v14H4zM9 5v14',
-  split: 'M4 5h16v14H4zM12 5v14',
 } as const
 
 export type IconName = keyof typeof PATHS
