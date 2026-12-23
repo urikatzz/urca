@@ -90,6 +90,17 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
 `prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
 make it read-only), `sandbox` or `instruction`.
 
+## Signing
+
+macOS ties a permission, such as access to Documents, to the exact program, so each new
+build has to ask again. If you have an Apple Development certificate, put its name or
+hash from `security find-identity -v -p codesigning` in a file `local.mk`. Then `make
+install` signs urca and macOS recognises later builds:
+
+```make
+SIGN_IDENTITY = Apple Development: you@example.com (ABCDE12345)
+```
+
 ## How it works
 
 ```
