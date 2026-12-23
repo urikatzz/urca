@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -22,6 +26,10 @@ const (
 	shellTimeout = 15 * time.Second
 	stopTimeout  = 10 * time.Second
 )
+
+// ReloadSignal makes the server start again from its program file, in the same
+// process. SIGHUP would not do: closing a Terminal window sends that too.
+const ReloadSignal = syscall.SIGUSR1
 
 // Service describes what launchd runs.
 type Service struct {
@@ -38,13 +46,22 @@ func plistPath(home string) string {
 
 func domain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
 
-// Enable installs the service and starts it, replacing one that is running.
+func target() string { return domain() + "/" + Label }
+
+func isLoaded() bool { return launchctl("print", target()) == nil }
+
+// Enable installs the service and starts it. One that already runs with the same
+// settings is only reloaded, because ending its process would take away the
+// access that macOS gives to the sessions it started.
 func Enable(home string, s Service) error {
-	path := plistPath(home)
+	path, plist := plistPath(home), s.plist()
+	if installed, err := os.ReadFile(path); err == nil && bytes.Equal(installed, plist) && isLoaded() {
+		return launchctl("kill", strconv.Itoa(int(ReloadSignal)), target())
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, s.plist(), 0o600); err != nil {
+	if err := os.WriteFile(path, plist, 0o600); err != nil {
 		return err
 	}
 	if err := unload(); err != nil {
@@ -67,9 +84,8 @@ func Disable(home string) error {
 // unload returns once the service is gone, because launchd stops it in the
 // background and refuses to load it again before that.
 func unload() error {
-	target := domain() + "/" + Label
-	for deadline := time.Now().Add(stopTimeout); launchctl("print", target) == nil; time.Sleep(100 * time.Millisecond) {
-		_ = launchctl("bootout", target) // Fails while it is already stopping.
+	for deadline := time.Now().Add(stopTimeout); isLoaded(); time.Sleep(100 * time.Millisecond) {
+		_ = launchctl("bootout", target()) // Fails while it is already stopping.
 		if time.Now().After(deadline) {
 			return errors.New("the running service did not stop")
 		}
@@ -96,8 +112,8 @@ func (s Service) plist() []byte {
 		b.WriteString(text(arg))
 	}
 	b.WriteString("</array>\n<key>EnvironmentVariables</key><dict>")
-	for name, value := range s.Env {
-		b.WriteString("<key>" + escape(name) + "</key>" + text(value))
+	for _, name := range slices.Sorted(maps.Keys(s.Env)) { // The same settings always give the same file.
+		b.WriteString("<key>" + escape(name) + "</key>" + text(s.Env[name]))
 	}
 	b.WriteString(`</dict>
 <key>RunAtLoad</key><true/>

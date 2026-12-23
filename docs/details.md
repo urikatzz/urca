@@ -121,6 +121,17 @@ install` signs urca and macOS recognises later builds:
 SIGN_IDENTITY = Apple Development: you@example.com (ABCDE12345)
 ```
 
+## Updating
+
+```sh
+git pull && make install && urca autostart on
+```
+
+`urca autostart on` switches the running server to the new version without ending its
+process. That matters: macOS lets sessions into folders such as Documents because of the
+process that started them. If you end it, with `urca autostart off` for example, sessions
+that are still open lose that access. Close them all and start new ones to get it back.
+
 ## How it works
 
 ```

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,9 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/mdp/qrterminal/v3"
@@ -99,23 +96,6 @@ func (a app) serve(args []string) error {
 	// Loopback only: other devices have to come through Tailscale Serve.
 	address := net.JoinHostPort("127.0.0.1", *port)
 	return listen(&http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 10 * time.Second})
-}
-
-func listen(srv *http.Server) error {
-	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	fmt.Printf("Urca is running on http://%s. Sessions keep running when it stops.\n", srv.Addr)
-	select {
-	case err := <-failed:
-		return err
-	case <-stop.Done():
-	}
-	ending, done := context.WithTimeout(context.Background(), 3*time.Second)
-	defer done()
-	_ = srv.Shutdown(ending) // Open terminals are cut off after the timeout.
-	return nil
 }
 
 func (a app) link(args []string) error {
