@@ -3,8 +3,9 @@
 ## Sessions and tabs
 
 Tap **+** next to a project, then pick an agent, or Terminal for a plain shell.
-Sessions are listed under their project. Write in the box and tap Send; the keys above it
-go straight to the agent. Closing the app leaves the agent running, and opening
+Sessions are listed under their project. Write in the box and tap Send. On a
+touch screen, the keys above the box go straight to the agent; on a Mac, click the
+terminal and use the keyboard. Closing the app leaves the agent running, and opening
 the session again shows it as it is now. **×** on the open tab ends the agent.
 
 On a wide screen, **Split** shows up to four sessions next to each other: pick a

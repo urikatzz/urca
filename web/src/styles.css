@@ -172,6 +172,11 @@ p.suggestions { padding: 14px; }
 .keys .icon { width: 18px; height: 18px; }
 .keys :nth-child(3) .icon { width: 14px; height: 14px; }
 .keys [aria-label=Enter] { flex-grow: 1.5; background: var(--lifted); color: var(--ink); font-weight: 650; }
+/* A real keyboard has these keys: click the terminal and type. */
+@media (pointer: fine) {
+  .keys { display: none; }
+  .screen-frame { margin-bottom: 8px; }
+}
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
 .composer textarea { flex: 1; resize: none; field-sizing: content; min-height: 46px; max-height: 32dvh; border-radius: 23px; padding: 11px 18px; }
 .composer button { flex: none; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; background: var(--coral); color: var(--on-coral); }
