@@ -228,7 +228,7 @@ export function App() {
         )}
       </main>
       {wide && (sizes.panelOpen
-        ? <SidePanel key={inUse?.worktree || inUse?.project} session={inUse} tab={sizes.tab} onTab={showTab} onHide={() => resize({ panelOpen: false })} />
+        ? <SidePanel key={inUse?.worktree || inUse?.project} session={inUse} harnessName={harnessName} tab={sizes.tab} onTab={showTab} onHide={() => resize({ panelOpen: false })} />
         : <div className="rail"><PanelTabs onTab={showTab} /></div>)}
       {wide && !sizes.listHidden && (
         <Resizer
@@ -248,7 +248,7 @@ export function App() {
       )}
       {sheet && !wide && inUse && (
         <Dialog title={folderName(inUse.worktree || inUse.project)} className="tall" onClose={() => setSheet(false)}>
-          <SidePanel key={inUse.worktree || inUse.project} session={inUse} tab={sizes.tab} onTab={showTab} />
+          <SidePanel key={inUse.worktree || inUse.project} session={inUse} harnessName={harnessName} tab={sizes.tab} onTab={showTab} />
         </Dialog>
       )}
       {message && <button className="message" role="alert" aria-live="assertive" onClick={() => setMessage('')}>{message}<span aria-hidden="true"><Icon name="close" /></span></button>}

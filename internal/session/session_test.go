@@ -105,3 +105,30 @@ func TestWorktreeRules(t *testing.T) {
 		t.Fatalf("left a worktree behind: %v %v", err, trees.removed)
 	}
 }
+
+type listener struct {
+	Host
+	sessions []Session
+	heard    []string
+}
+
+func (l *listener) List(context.Context) ([]Session, error) { return l.sessions, nil }
+func (l *listener) Submit(_ context.Context, name, text string, _ ...string) error {
+	l.heard = append(l.heard, name+": "+text)
+	return nil
+}
+
+func TestOnlyARunningAgentGetsMessages(t *testing.T) {
+	host := &listener{sessions: []Session{
+		{Name: "agent", HarnessID: "claude"}, {Name: "shell", HarnessID: shellID}, {Name: "over", HarnessID: "claude", Ended: true},
+	}}
+	m := NewManager(host, anyHarness{}, nil, nil)
+	for name, ok := range map[string]bool{"agent": true, "shell": false, "over": false, "unknown": false} {
+		if err := m.Tell(t.Context(), name, "fix"); (err == nil) != ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(host.heard) != 1 || host.heard[0] != "agent: fix" {
+		t.Errorf("heard %q", host.heard)
+	}
+}

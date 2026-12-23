@@ -18,7 +18,7 @@ test('a hidden list and a closed panel leave a small rail', () => {
 
 test('a patch shows its changed lines without the header', () => {
   assert.deepEqual(patchLines('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n'), [
-    { kind: 'place', text: '@@ -1 +1 @@' }, { kind: 'minus', text: '-old' }, { kind: 'plus', text: '+new' },
+    { kind: 'place', text: '@@ -1 +1 @@' }, { kind: 'minus', text: '-old', number: 1 }, { kind: 'plus', text: '+new', number: 1 },
   ])
   assert.deepEqual(patchLines('similarity index 100%\nrename from a\n').at(-1), { kind: 'same', text: 'rename from a' })
 })

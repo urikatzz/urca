@@ -28,13 +28,14 @@ export const PanelTabs = ({ current, onTab }: { current?: Tab; onTab(tab: Tab): 
 type Props = {
   /** The session whose folder is shown. */
   session?: Session
+  harnessName(id: string): string
   tab: Tab
   onTab(tab: Tab): void
   onHide?(): void
 }
 
 /** The files, changes and checks of the folder in which a session works. */
-export function SidePanel({ session, tab, onTab, onHide }: Props) {
+export function SidePanel({ session, harnessName, tab, onTab, onHide }: Props) {
   const Content = { explorer: Explorer, source: SourceControl, checks: Checks }[tab]
   return (
     <section className="panel" aria-label={ABOUT[tab].name}>
@@ -42,7 +43,7 @@ export function SidePanel({ session, tab, onTab, onHide }: Props) {
         <PanelTabs current={tab} onTab={onTab} />
         {onHide && <button className="square hide" title="Hide panel" aria-label="Hide panel" onClick={onHide}><Icon name="panel" /></button>}
       </header>
-      {session ? <Content session={session.name} folder={session.worktree || session.project} /> : <p className="hint">Open a session to see the files of its project.</p>}
+      {session ? <Content session={session.name} folder={session.worktree || session.project} agent={session.harness === 'terminal' || session.ended ? '' : harnessName(session.harness)} /> : <p className="hint">Open a session to see the files of its project.</p>}
     </section>
   )
 }

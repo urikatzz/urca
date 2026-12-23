@@ -209,8 +209,35 @@ p.suggestions { padding: 14px; }
 .commit textarea { resize: none; field-sizing: content; min-height: 64px; max-height: 30dvh; }
 .text { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--deep); }
 .text pre { width: max-content; min-width: 100%; margin: 0; padding: 10px 0; font: 12px/1.5 ui-monospace, Menlo, monospace; tab-size: 4; }
-.text pre:not(:has(span)) { padding-inline: 12px; }
-.text pre span { display: block; padding: 0 12px; }
+.text pre { padding-inline: 12px; }
+.text { container-type: inline-size; }
+.patch { width: max-content; min-width: 100%; padding: 10px 0; font: 12px/1.5 ui-monospace, Menlo, monospace; tab-size: 4; }
+.line { position: relative; padding: 0 12px 0 26px; white-space: pre; }
+.line code { font: inherit; }
+/* Stays at the edge when long lines are scrolled sideways. */
+.comment { position: sticky; z-index: 1; left: 3px; float: left; width: 18px; height: 18px; min-height: 0; margin-left: -23px; padding: 0; border-radius: 5px; background: var(--coral); color: var(--on-coral); }
+.comment .icon { width: 14px; height: 14px; stroke-width: 2.6; }
+@media (hover: hover) {
+  .comment { opacity: 0; }
+  .line:hover .comment, .comment:focus-visible { opacity: 1; }
+  .comment:hover:not(:disabled) { background: #ff8f73; }
+}
+@media (pointer: coarse) {
+  .patch { line-height: 30px; }
+  .line { padding-left: 38px; }
+  .comment { width: 30px; height: 28px; margin: 1px 0 1px -35px; background: var(--raised); color: var(--soft); }
+}
+/* As wide as the visible part, not as the longest line. */
+.note { position: sticky; left: 8px; width: calc(100cqi - 16px); display: flex; align-items: flex-start; gap: 4px; margin: 6px 8px; padding: 8px; border: 1px solid var(--lifted); border-radius: 12px; background: var(--sea); font: 14px/1.4 system-ui, sans-serif; }
+form.note { flex-direction: column; gap: 8px; }
+.note p { flex: 1; margin: 0; padding: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note small { display: block; color: var(--soft); }
+.note .square { width: 30px; min-height: 30px; }
+.note textarea { resize: none; field-sizing: content; min-height: 60px; max-height: 40dvh; }
+.note > div { align-self: flex-end; display: flex; gap: 6px; }
+.note > div button { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+@media (pointer: coarse) { .note textarea { font-size: 16px; } }
+.panel-bar.review button { min-height: 36px; font-size: 14px; }
 .text .plus { background: rgb(95 220 174 / .14); color: #b9f3db; }
 .text .minus { background: rgb(255 107 94 / .15); color: #ffc4be; }
 .text .place { margin-top: 6px; background: var(--raised); color: var(--soft); }

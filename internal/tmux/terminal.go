@@ -211,9 +211,9 @@ func pastes(text string, pictures []string) []paste {
 }
 
 // paste marks the text as a paste (-p), so that line breaks do not submit early.
-func (t *terminal) paste(ctx context.Context, text string) error {
-	_, err := t.host.run(ctx, []byte(text),
-		"load-buffer", "-b", t.name, "-", ";", "paste-buffer", "-p", "-r", "-d", "-b", t.name, "-t", t.pane())
+func (h *Host) paste(ctx context.Context, name, text string) error {
+	_, err := h.run(ctx, []byte(text),
+		"load-buffer", "-b", name, "-", ";", "paste-buffer", "-p", "-r", "-d", "-b", name, "-t", paneOf(name))
 	return err
 }
 
@@ -221,18 +221,23 @@ func (t *terminal) Submit(ctx context.Context, text string, pictures ...string) 
 	if err := t.host.use(ctx, t); err != nil {
 		return err
 	}
+	return t.host.Submit(ctx, t.name, text, pictures...)
+}
+
+// Submit enters a whole message, also when nobody is viewing the session.
+func (h *Host) Submit(ctx context.Context, name, text string, pictures ...string) error {
 	for _, p := range pastes(text, pictures) {
-		if err := t.paste(ctx, p.text); err != nil {
+		if err := h.paste(ctx, name, p.text); err != nil {
 			return err
 		}
 		time.Sleep(p.wait)
 	}
-	args := []string{"send-keys", "-t", t.pane(), "Enter"}
+	args := []string{"send-keys", "-t", paneOf(name), "Enter"}
 	if task := session.TaskFrom(text); task != "" {
 		// -o keeps the first task, and -q makes that no error.
-		args = append(args, ";", "set-option", "-o", "-q", "-t", t.pane(), "--", "@urca_task", literal(task))
+		args = append(args, ";", "set-option", "-o", "-q", "-t", paneOf(name), "--", "@urca_task", literal(task))
 	}
-	_, err := t.host.run(ctx, nil, args...)
+	_, err := h.run(ctx, nil, args...)
 	return err
 }
 

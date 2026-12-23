@@ -84,6 +84,8 @@ type Host interface {
 	List(ctx context.Context) ([]Session, error)
 	Stop(ctx context.Context, name string) error
 	Attach(ctx context.Context, name string, cols, rows int) (Terminal, error)
+	// Submit enters a whole message and presses Enter, with or without a viewer.
+	Submit(ctx context.Context, name, text string, pictures ...string) error
 }
 
 // Harnesses finds installed CLIs.
@@ -226,6 +228,20 @@ func (m *Manager) Attach(ctx context.Context, name string, cols, rows int) (Term
 		return nil, err
 	}
 	return m.host.Attach(ctx, name, cols, rows)
+}
+
+// Tell gives an agent a message. A shell would run it as a command, so it gets none.
+func (m *Manager) Tell(ctx context.Context, name, message string) error {
+	found, err := m.Find(ctx, name)
+	switch {
+	case err != nil:
+		return err
+	case found.HarnessID == shellID:
+		return Refusal("This is a terminal, not an agent.")
+	case found.Ended:
+		return Refusal("This agent has finished.")
+	}
+	return m.host.Submit(ctx, name, message)
 }
 
 func (m *Manager) requireOwn(ctx context.Context, name string) error {

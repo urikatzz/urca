@@ -111,6 +111,11 @@ func TestSessionSurvivesItsViewer(t *testing.T) {
 		t.Fatal(err)
 	}
 	again.waitFor(t, `got[typed; $(on) a "phone"]`)
+	// Also without a viewer that sends it.
+	if err := h.Submit(t.Context(), "urca-x-1", "from the panel"); err != nil {
+		t.Fatal(err)
+	}
+	again.waitFor(t, "got[from the panel]")
 	if err := h.Stop(t.Context(), "urca-x-1"); err != nil {
 		t.Fatal(err)
 	}

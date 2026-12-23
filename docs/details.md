@@ -35,7 +35,10 @@ with the button at the end of the tabs.
 - **Source Control** (⌘⇧G) shows the changed files and their differences, and can stage,
   commit, pull and push. It cannot throw changes away, pull when that needs a merge, or
   force a push. The numbers on Pull and Push count from the last time git contacted the
-  remote.
+  remote. To have the agent fix something, open a changed file, point at a line and
+  click **+**. **Send now** gives the comment to the agent at once; **Add** keeps it, so
+  that comments on several lines and files can go together. They go to the session in
+  use, as a message with the file, the line number and the code.
 - **Checks** shows the branch's pull request and its checks, or those of the last commit
   when there is no pull request. It needs GitHub's own program: `brew install gh`, then
   `gh auth login`. Urca asks it every 30 seconds, only while this tab is on screen, and

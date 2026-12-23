@@ -3,17 +3,29 @@ import { changeSource, explain, loadChanges, loadDiff, type Change, type Step } 
 import { FileName } from './Explorer'
 import { Icon } from './Icon'
 import { TextView } from './TextView'
+import { ReviewBar } from './PatchView'
 import { useLoaded } from './useLoaded'
+import { useReview } from './useReview'
 
 const REFRESH = 5_000
 
 const KINDS: Record<string, string> = { M: 'Changed', A: 'New', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed', U: 'Conflict', '?': 'New' }
 
-export function SourceControl({ session, folder }: { session: string; folder: string }) {
+type Props = {
+  session: string
+  folder: string
+  /** The name of the agent in the session, or empty when it is a plain terminal. */
+  agent: string
+}
+
+export function SourceControl({ session, folder, agent }: Props) {
   const { data, error, reload, replace } = useLoaded(() => loadChanges(session), REFRESH)
   const [viewing, setViewing] = useState<{ change: Change; staged: boolean }>()
   const [busy, setBusy] = useState<Step>()
   const [problem, setProblem] = useState('')
+  const comments = useReview(session, folder, agent, setProblem)
+  // A shell would run a comment as a command.
+  const review = agent ? comments : undefined
   const draftKey = `urca-commit-${folder}`
   const [message, setMessage] = useState(() => localStorage.getItem(draftKey) ?? '')
   useEffect(() => {
@@ -38,7 +50,7 @@ export function SourceControl({ session, folder }: { session: string; folder: st
 
   if (viewing) {
     const { change, staged } = viewing
-    return <TextView patch path={change.path} load={() => loadDiff(session, change, staged)} onBack={() => setViewing(undefined)} />
+    return <TextView patch path={change.path} review={review} problem={problem} load={() => loadDiff(session, change, staged)} onBack={() => { setViewing(undefined); setProblem('') }} />
   }
   if (!data) return error ? <p className="notice error" role="alert">{error}</p> : <p className="hint">Loading…</p>
   if (!data.repository) return <p className="hint">This project is not a git repository.</p>
@@ -90,6 +102,7 @@ export function SourceControl({ session, folder }: { session: string; folder: st
         {data.staged.length + data.unstaged.length === 0 && <p className="hint">No changes since the last commit.</p>}
         {data.more > 0 && <p className="hint">{data.more} more changes are not listed.</p>}
       </div>
+      {review && <ReviewBar review={review} />}
     </>
   )
 }

@@ -26,6 +26,7 @@ type Sessions interface {
 	Worktrees() ([]session.Worktree, error)
 	RemoveWorktree(ctx context.Context, path string) (keptBranch string, err error)
 	Attach(ctx context.Context, name string, cols, rows int) (session.Terminal, error)
+	Tell(ctx context.Context, name, message string) error
 }
 
 // Catalog lists what can be started.
@@ -68,6 +69,7 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("GET /api/sessions/{name}/diff", s.inFolder(s.diff))
 	mux.HandleFunc("GET /api/sessions/{name}/checks", s.inFolder(s.checks))
 	mux.HandleFunc("POST /api/sessions/{name}/changes/{step}", access.SignedIn(s.change))
+	mux.HandleFunc("POST /api/sessions/{name}/messages", access.SignedIn(s.tell))
 	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
 	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
@@ -183,6 +185,25 @@ func (s *server) commands(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, s.catalog.Commands(r.Context(), found.HarnessID, found.Folder()))
+}
+
+// tell gives the agent of a session a whole message.
+func (s *server) tell(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if !readJSONUpTo(w, r, &body, maxMessage) {
+		return
+	}
+	if strings.TrimSpace(body.Text) == "" {
+		http.Error(w, "the message is empty", http.StatusBadRequest)
+		return
+	}
+	if err := s.sessions.Tell(r.Context(), r.PathValue("name"), body.Text); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request) {

@@ -106,6 +106,10 @@ export const loadDiff = (session: string, { path, from = '', kind }: Change, sta
   ofSession(session, 'diff', { path, from, kind, staged: String(staged) })
 export const loadChecks = (session: string): Promise<Report> => ofSession(session, 'checks')
 
+/** Gives the agent a whole message, as if it was typed and sent in its terminal. */
+export const sendMessage = async (session: string, text: string): Promise<void> =>
+  void (await call(`/api/sessions/${encodeURIComponent(session)}/messages`, post({ text })))
+
 // A commit can run the project's own tests first, and a push can be large.
 const STEP_TIMEOUT = 300_000
 export type Step = 'stage' | 'unstage' | 'commit' | 'push' | 'pull'
