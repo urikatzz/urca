@@ -6,7 +6,7 @@ import { SessionLabel } from './SessionLabel'
 
 type Props = {
   current: Session
-  /** All sessions of the project, oldest first, so that tabs do not move. */
+  /** The sessions of the project in this pane, oldest first, so that tabs do not move. */
   tabs: Session[]
   harnessName(id: string): string
   onBack(): void

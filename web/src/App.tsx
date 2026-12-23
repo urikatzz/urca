@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { addProject, explain, folderName, launch, loadState, removeProject, removeWorktree, SignedOut, stop, type Place, type Session, type State } from './api'
-import { areas, close, NOTHING, open, panesOf, place, replace } from './layout'
+import { areas, close, NOTHING, open, ownerOf, panesOf, place, replace } from './layout'
 import { useDrag } from './drag'
 import { DropZone } from './DropZone'
 import { Dialog } from './Dialog'
@@ -98,11 +98,19 @@ export function App() {
   const onScreen = panesOf(layout)
   const tabsOf = (project: string): Session[] =>
     state.sessions.filter((s) => s.project === project).sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.name.localeCompare(b.name))
-  /** The tab next to a session that is not on screen yet. */
-  const nextTo = ({ name, project }: Session): string | undefined => {
+  /** The sessions on screen. A phone shows one pane, which then has all tabs. */
+  const visible = wide ? onScreen : [onScreen[layout.focus] ?? '']
+  /** The tabs of the pane that shows a session. Each session is a tab in one pane only. */
+  const tabsWith = ({ name, project }: Session): Session[] => {
     const tabs = tabsOf(project)
-    const at = tabs.findIndex((s) => s.name === name)
-    return [...tabs.slice(0, at).reverse(), ...tabs.slice(at + 1)].find((s) => !onScreen.includes(s.name))?.name
+    const fronts = visible.filter((front) => tabs.some((s) => s.name === front))
+    return tabs.filter((s) => ownerOf(layout, s.name, fronts) === name)
+  }
+  /** The tab next to a session in its pane. */
+  const nextTo = (session: Session): string | undefined => {
+    const tabs = tabsWith(session)
+    const at = tabs.findIndex((s) => s.name === session.name)
+    return (tabs[at - 1] ?? tabs[at + 1])?.name
   }
   /** Stops a session and shows the tab next to it. */
   const end = (session: Session, pane: number): Promise<void> =>
@@ -172,7 +180,7 @@ export function App() {
                 <TerminalView session={session} harnessName={harnessName(session.harness)}>
                   <TabBar
                     current={session}
-                    tabs={tabsOf(session.project)}
+                    tabs={tabsWith(session)}
                     harnessName={harnessName}
                     onBack={() => changeLayout(() => NOTHING)}
                     onSwitch={(name) => changeLayout((now) => open({ ...now, focus: index }, name))}

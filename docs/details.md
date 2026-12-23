@@ -10,8 +10,9 @@ the session again shows it as it is now. **×** on the open tab ends the agent.
 
 On a wide screen, drag a tab into the terminal area to split it. The highlight shows
 where the session will go: left, right, top or bottom, up to two by two. Sessions in the
-project list can be dragged too, also from another project. To close a pane, drag its
-tab onto the tabs of another pane; its session keeps running.
+project list can be dragged too, also from another project. Each
+session is a tab in one pane only. To close a pane, drag its tabs onto the tabs of
+another pane; the sessions keep running.
 Drag a border to resize the panes, the project list or the side
 panel; double-click it to go back to the normal size. The buttons at the top of the list
 and of the panel hide them. This is remembered on each device.

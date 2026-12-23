@@ -3,7 +3,12 @@
  * above the other. An empty name is a pane waiting for a choice. The focus counts
  * the panes column by column.
  */
-export type Layout = { columns: string[][]; focus: number }
+export type Layout = {
+  columns: string[][]
+  focus: number
+  /** For a session that is not on screen, the one that took its place. Its tab stays in that pane. */
+  behind?: Readonly<Record<string, string>>
+}
 /** Where a dragged session goes in a pane. 'onto' takes the whole pane. */
 export type Side = 'left' | 'right' | 'top' | 'bottom' | 'onto'
 
@@ -28,51 +33,68 @@ export function fromHash(hash: string): Layout {
 export const toHash = (layout: Layout): string =>
   panesOf(layout).some(Boolean) ? PREFIX + layout.columns.map((column) => column.map(encodeURIComponent).join('/')).join(',') : ''
 
-const swap = (columns: string[][], index: number, name: string): string[][] => {
+/** Shows another session in a pane. The tabs of the pane stay in it. */
+function swap(layout: Layout, index: number, name: string): Layout {
+  const old = panesOf(layout)[index]
+  const { [name]: _, ...others } = layout.behind ?? {}
+  const behind = Object.fromEntries(Object.entries(others).map(([tab, front]) => [tab, front === old ? name : front]))
+  if (old && old !== name) behind[old] = name
   let at = 0
-  return columns.map((column) => column.map((pane) => (at++ === index ? name : pane)))
+  return { ...layout, columns: layout.columns.map((column) => column.map((pane) => (at++ === index ? name : pane))), behind }
 }
 
-const without = (columns: string[][], name: string): string[][] =>
-  columns.map((column) => column.filter((pane) => pane !== name)).filter((column) => column.length > 0)
+/** Takes a session off the screen. Its pane shows `next`, or closes. */
+function lift(layout: Layout, name: string, next?: string): Layout {
+  const at = panesOf(layout).indexOf(name)
+  if (at < 0) return layout
+  return next ? swap(layout, at, next) : close(layout, at)
+}
 
-const focusOn = (columns: string[][], name: string): Layout => ({ columns, focus: columns.flat().indexOf(name) })
+const focusOn = (layout: Layout, name: string): Layout => ({ ...layout, focus: panesOf(layout).indexOf(name) })
+
+/** The pane, by the session it shows, that has the tab of a session. `fronts` are the panes of its project. */
+export function ownerOf({ behind }: Layout, name: string, fronts: readonly string[]): string | undefined {
+  if (fronts.includes(name)) return name
+  const front = behind?.[name]
+  return front !== undefined && fronts.includes(front) ? front : fronts[0]
+}
 
 /** Shows a session in the focused pane, or goes to the pane that has it already. */
 export function open(layout: Layout, name: string): Layout {
   const at = panesOf(layout).indexOf(name)
-  return at >= 0 ? { ...layout, focus: at } : { ...layout, columns: swap(layout.columns, layout.focus, name) }
+  return at >= 0 ? { ...layout, focus: at } : swap(layout, layout.focus, name)
 }
 
 /** Puts another session in a pane, or closes the pane if there is none to show. */
 export const replace = (layout: Layout, index: number, name?: string): Layout =>
-  name ? { ...layout, columns: swap(layout.columns, index, name) } : close(layout, index)
+  name ? swap(layout, index, name) : close(layout, index)
 
 /**
- * Moves a session to a side of a pane, or onto it. A session that leaves its own pane
- * makes room for `next`. Returns nothing when there is no room, or nothing to split.
+ * Moves a session to a side of a pane, or onto it. The pane it leaves shows `next`, or
+ * closes. Returns nothing when there is no room, or nothing to split.
  */
 export function place(layout: Layout, name: string, target: number, side: Side, next?: string): Layout | undefined {
   const there = panesOf(layout)[target]
   if (there === undefined) return undefined
   if (side === 'onto') {
     if (there === name) return { ...layout, focus: target }
-    // Its old pane closes first, which can move the target.
-    const rest = without(layout.columns, name)
-    return focusOn(swap(rest, rest.flat().indexOf(there), name), name)
+    // Its old pane may close first, which can move the target.
+    const rest = lift(layout, name, next)
+    return focusOn(swap(rest, panesOf(rest).indexOf(there), name), name)
   }
   const beside = there === name ? next : there
   if (!beside) return undefined
-  const before = there === name ? swap(layout.columns, target, beside) : without(layout.columns, name)
-  const x = before.findIndex((column) => column.includes(beside))
-  const y = before[x]!.indexOf(beside)
+  const before = lift(layout, name, next)
+  const { columns } = before
+  const x = columns.findIndex((column) => column.includes(beside))
+  const y = columns[x]!.indexOf(beside)
   const sideways = side === 'left' || side === 'right'
-  if (sideways ? before.length >= MOST_COLUMNS : before[x]!.length >= MOST_ROWS) return undefined
+  if (sideways ? columns.length >= MOST_COLUMNS : columns[x]!.length >= MOST_ROWS) return undefined
   const after = side === 'right' || side === 'bottom' ? 1 : 0
-  const columns = sideways
-    ? before.toSpliced(x + after, 0, [name])
-    : before.with(x, before[x]!.toSpliced(y + after, 0, name))
-  return focusOn(columns, name)
+  const split = sideways
+    ? columns.toSpliced(x + after, 0, [name])
+    : columns.with(x, columns[x]!.toSpliced(y + after, 0, name))
+  return focusOn({ ...before, columns: split }, name)
 }
 
 /** The side whose edge is nearest to a point, given as parts of the width and height. */
@@ -87,7 +109,7 @@ export function close(layout: Layout, index: number): Layout {
   const columns = layout.columns.map((column) => column.filter(() => at++ !== index)).filter((column) => column.length > 0)
   if (columns.length === 0) return NOTHING
   const focus = layout.focus > index ? layout.focus - 1 : layout.focus
-  return { columns, focus: Math.min(focus, columns.flat().length - 1) }
+  return { ...layout, columns, focus: Math.min(focus, columns.flat().length - 1) }
 }
 
 /** The place of each pane in a grid of two rows. A pane alone in its column is as high as both. */
