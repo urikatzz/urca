@@ -1,0 +1,206 @@
+// Package server exposes sessions to the owner's browser.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"net/http"
+	"strings"
+
+	"urca/internal/config"
+	"urca/internal/harness"
+	"urca/internal/session"
+)
+
+// Sessions is what the server needs from session.Manager.
+type Sessions interface {
+	Launch(ctx context.Context, order session.Order) (session.Session, error)
+	List(ctx context.Context) ([]session.Session, error)
+	Stop(ctx context.Context, name string) error
+	Worktrees() ([]session.Worktree, error)
+	RemoveWorktree(ctx context.Context, path string) (keptBranch string, err error)
+	Attach(ctx context.Context, name string, cols, rows int) (session.Terminal, error)
+}
+
+// Catalog lists what can be started.
+type Catalog struct {
+	Harnesses func() []harness.Harness
+	Projects  Projects
+	Folders   Folders
+	// IsRepository reports whether a project can have worktrees.
+	IsRepository func(project string) bool
+}
+
+type server struct {
+	access   *Access
+	sessions Sessions
+	catalog  Catalog
+}
+
+// New returns the complete HTTP handler. page holds the built web app.
+func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Handler {
+	s := &server{access: access, sessions: sessions, catalog: catalog}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("GET /api/state", access.SignedIn(s.state))
+	mux.HandleFunc("POST /api/sessions", access.SignedIn(s.launch))
+	mux.HandleFunc("DELETE /api/sessions/{name}", access.SignedIn(s.stop))
+	mux.HandleFunc("GET /api/sessions/{name}/terminal", access.SignedIn(s.terminal))
+	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
+	mux.HandleFunc("GET /api/folders", access.SignedIn(s.listFolders))
+	mux.HandleFunc("POST /api/projects", access.SignedIn(s.addProject))
+	mux.HandleFunc("DELETE /api/projects", access.SignedIn(s.removeProject))
+	mux.Handle("GET /", cachePolicy(http.FileServerFS(page)))
+	return securityHeaders(access.Network(mux))
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		// xterm.js sets inline styles, so those have to be allowed.
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "+
+			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Built assets have a hash in their name, so the phone downloads each once.
+func cachePolicy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		policy := "no-cache"
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			policy = "public, max-age=31536000, immutable"
+		}
+		w.Header().Set("Cache-Control", policy)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Key string `json:"key"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if !s.access.validKey(strings.TrimSpace(body.Key)) {
+		http.Error(w, "that key is not right", http.StatusUnauthorized)
+		return
+	}
+	http.SetCookie(w, s.access.newCookie(s.access.isRemote(r)))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type harnessView struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	CanDelegate bool   `json:"canDelegate"`
+}
+
+type projectView struct {
+	config.Project
+	Git bool `json:"git"`
+}
+
+func (s *server) state(w http.ResponseWriter, r *http.Request) {
+	sessions, err := s.sessions.List(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	worktrees, err := s.sessions.Worktrees()
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if worktrees == nil {
+		worktrees = []session.Worktree{}
+	}
+	projects := []projectView{}
+	for _, p := range s.catalog.Projects.All() {
+		projects = append(projects, projectView{p, s.catalog.IsRepository(p.Path)})
+	}
+	harnesses := []harnessView{}
+	for _, h := range s.catalog.Harnesses() {
+		harnesses = append(harnesses, harnessView{h.ID, h.Name, h.Worker != nil})
+	}
+	if sessions == nil {
+		sessions = []session.Session{}
+	}
+	writeJSON(w, map[string]any{"sessions": sessions, "harnesses": harnesses, "projects": projects, "worktrees": worktrees})
+}
+
+func (s *server) launch(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Harness     string `json:"harness"`
+		Project     string `json:"project"`
+		Worktree    string `json:"worktree"`
+		NewWorktree bool   `json:"newWorktree"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	created, err := s.sessions.Launch(r.Context(), session.Order{
+		HarnessID: body.Harness, Project: body.Project, Worktree: body.Worktree, NewWorktree: body.NewWorktree,
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, created)
+}
+
+func (s *server) stop(w http.ResponseWriter, r *http.Request) {
+	if err := s.sessions.Stop(r.Context(), r.PathValue("name")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) removeWorktree(w http.ResponseWriter, r *http.Request) {
+	kept, err := s.sessions.RemoveWorktree(r.Context(), r.URL.Query().Get("path"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]string{"keptBranch": kept})
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(v); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write response: %v", err)
+	}
+}
+
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	status := http.StatusInternalServerError
+	var refusal session.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		status = http.StatusConflict
+	case errors.Is(err, session.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, session.ErrUnknownProject):
+		status = http.StatusBadRequest
+	case r.Context().Err() != nil: // The browser went away, so nobody reads the answer.
+	default:
+		log.Printf("request failed: %v", err)
+	}
+	http.Error(w, err.Error(), status)
+}

@@ -1,0 +1,229 @@
+// Package session manages long-running interactive CLIs.
+package session
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
+	"slices"
+	"time"
+
+	"urca/internal/config"
+	"urca/internal/harness"
+)
+
+// ErrNotFound means that Urca has no session with the given name.
+var ErrNotFound = errors.New("session not found")
+
+// ErrUnknownProject means that the folder is not in the config.
+var ErrUnknownProject = errors.New("this folder is not one of the configured projects")
+
+// Session is one CLI running on the Mac.
+type Session struct {
+	Name      string `json:"name"`
+	HarnessID string `json:"harness"`
+	Project   string `json:"project"`
+	// Worktree is the folder of the worktree it runs in, or empty.
+	Worktree  string    `json:"worktree"`
+	StartedAt time.Time `json:"startedAt"`
+	// Ended is true when the CLI exited and only its last screen remains.
+	Ended bool `json:"ended"`
+	// Title says what the CLI is working on, if that is known.
+	Title string `json:"title"`
+	// Working is true while the CLI is busy.
+	Working bool    `json:"working"`
+	Signals Signals `json:"-"`
+}
+
+// Folder is where the CLI runs.
+func (s Session) Folder() string { return cmp.Or(s.Worktree, s.Project) }
+
+// Order asks for a new session.
+type Order struct {
+	HarnessID string
+	Project   string
+	// Worktree is an existing worktree to work in.
+	Worktree string
+	// NewWorktree makes one for this session.
+	NewWorktree bool
+}
+
+// Spec is what a Host needs to start a session.
+type Spec struct {
+	Name      string
+	HarnessID string
+	Project   string
+	Worktree  string
+	Command   []string
+}
+
+// Terminal is one viewer of a session. Closing it leaves the session running.
+type Terminal interface {
+	io.ReadWriteCloser
+	Resize(cols, rows int) error
+	// History returns the lines that scrolled off before this viewer attached.
+	History(ctx context.Context) ([]byte, error)
+	// Submit enters a whole message and presses Enter.
+	Submit(ctx context.Context, text string) error
+	// Scroll moves inside a full-screen CLI. Negative lines scroll up.
+	Scroll(ctx context.Context, lines int) error
+	// OwnsScroll reports whether the CLI, not the viewer, has to scroll.
+	OwnsScroll(ctx context.Context) (bool, error)
+}
+
+// Host keeps sessions alive independently of any viewer.
+type Host interface {
+	Start(ctx context.Context, spec Spec) error
+	List(ctx context.Context) ([]Session, error)
+	Stop(ctx context.Context, name string) error
+	Attach(ctx context.Context, name string, cols, rows int) (Terminal, error)
+}
+
+// Harnesses finds installed CLIs.
+type Harnesses interface {
+	Find(id string) (harness.Harness, error)
+}
+
+// Manager applies Urca's rules on top of a Host.
+type Manager struct {
+	host      Host
+	harnesses Harnesses
+	projects  func() []config.Project
+	worktrees Worktrees
+}
+
+// NewManager wires a Manager.
+func NewManager(host Host, harnesses Harnesses, projects func() []config.Project, worktrees Worktrees) *Manager {
+	return &Manager{host: host, harnesses: harnesses, projects: projects, worktrees: worktrees}
+}
+
+// Launch starts a harness in a configured project or in one of its worktrees.
+func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
+	h, err := m.harnesses.Find(o.HarnessID)
+	if err != nil {
+		return Session{}, err
+	}
+	known := func(p config.Project) bool { return p.Path == o.Project }
+	if !slices.ContainsFunc(m.projects(), known) {
+		return Session{}, ErrUnknownProject
+	}
+	var tree Worktree
+	switch {
+	case o.NewWorktree:
+		tree, err = m.worktrees.Create(ctx, o.Project, h.ID)
+	case o.Worktree != "":
+		tree, err = m.findWorktree(o.Worktree)
+		if err == nil && tree.Project != o.Project {
+			err = errNoWorktree
+		}
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	s := Session{Name: "urca-" + h.ID + "-" + randomID(), HarnessID: h.ID, Project: o.Project, Worktree: tree.Path, StartedAt: time.Now()}
+	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: append([]string{h.Command}, h.Args...)}
+	if err := m.host.Start(ctx, spec); err != nil {
+		if o.NewWorktree {
+			_, cleanup := m.worktrees.Remove(ctx, tree)
+			err = errors.Join(err, cleanup)
+		}
+		return Session{}, err
+	}
+	return s, nil
+}
+
+// List returns running and ended sessions, newest first.
+func (m *Manager) List(ctx context.Context) ([]Session, error) {
+	sessions, err := m.host.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for i := range sessions {
+		s := &sessions[i]
+		name := s.HarnessID
+		if h, err := m.harnesses.Find(s.HarnessID); err == nil {
+			name = h.Name
+		}
+		s.Title = s.title(name)
+		s.Working = !s.Ended && s.Signals.working(now)
+	}
+	slices.SortFunc(sessions, func(a, b Session) int { return b.StartedAt.Compare(a.StartedAt) })
+	return sessions, nil
+}
+
+const errNoWorktree = Refusal("This worktree does not exist any more.")
+
+// Worktrees lists the worktrees of all projects.
+func (m *Manager) Worktrees() ([]Worktree, error) {
+	var paths []string
+	for _, p := range m.projects() {
+		paths = append(paths, p.Path)
+	}
+	return m.worktrees.List(paths)
+}
+
+func (m *Manager) findWorktree(path string) (Worktree, error) {
+	all, err := m.Worktrees()
+	if err != nil {
+		return Worktree{}, err
+	}
+	i := slices.IndexFunc(all, func(w Worktree) bool { return w.Path == path })
+	if i < 0 {
+		return Worktree{}, errNoWorktree
+	}
+	return all[i], nil
+}
+
+// RemoveWorktree deletes a worktree that no session uses. It returns the branch
+// if that was kept.
+func (m *Manager) RemoveWorktree(ctx context.Context, path string) (string, error) {
+	tree, err := m.findWorktree(path)
+	if err != nil {
+		return "", err
+	}
+	sessions, err := m.host.List(ctx)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(sessions, func(s Session) bool { return s.Worktree == path }) {
+		return "", Refusal("A session is still open in " + tree.Name + ". Stop it first.")
+	}
+	return m.worktrees.Remove(ctx, tree)
+}
+
+// Stop ends a session and the CLI in it.
+func (m *Manager) Stop(ctx context.Context, name string) error {
+	if err := m.requireOwn(ctx, name); err != nil {
+		return err
+	}
+	return m.host.Stop(ctx, name)
+}
+
+// Attach opens a viewer on a session.
+func (m *Manager) Attach(ctx context.Context, name string, cols, rows int) (Terminal, error) {
+	if err := m.requireOwn(ctx, name); err != nil {
+		return nil, err
+	}
+	return m.host.Attach(ctx, name, cols, rows)
+}
+
+func (m *Manager) requireOwn(ctx context.Context, name string) error {
+	sessions, err := m.host.List(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(sessions, func(s Session) bool { return s.Name == name }) {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func randomID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b) // crypto/rand.Read never fails on supported systems.
+	return hex.EncodeToString(b)
+}

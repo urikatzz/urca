@@ -1,0 +1,155 @@
+import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
+import { Terminal } from '@xterm/xterm'
+import { Connection, type Status } from './connection'
+import { touchScroll } from './touchScroll'
+
+const REMOTE_SCROLL_EVERY = 50
+
+export type ScreenEvents = {
+  status(status: Status): void
+  submitted(): void
+  error(message: string): void
+  atBottom(atBottom: boolean): void
+}
+
+/** The terminal picture of one session, joined to its connection. */
+export class Screen {
+  private readonly terminal: Terminal
+  private readonly fitAddon = new FitAddon()
+  private readonly connection: Connection
+  private readonly stopTouch: () => void
+  private ownsScroll = false
+  private waitingLines = 0
+  private scrollTimer = 0
+
+  constructor(
+    private readonly element: HTMLElement,
+    name: string,
+    events: ScreenEvents,
+  ) {
+    this.terminal = new Terminal({
+      fontFamily: 'ui-monospace, Menlo, "Roboto Mono", monospace',
+      fontSize: window.innerWidth < 700 ? 12 : 13,
+      scrollback: 10_000,
+      cursorBlink: false,
+      theme: { background: '#071d24', foreground: '#e6efec', cursor: '#ff7a59', selectionBackground: '#2f5f6b' },
+    })
+    this.terminal.loadAddon(this.fitAddon)
+    this.terminal.open(element)
+    this.useGraphicsCard()
+    this.fitAddon.fit()
+    this.connection = new Connection(name, { cols: this.terminal.cols, rows: this.terminal.rows }, {
+      output: (data) => this.terminal.write(data, () => this.keepVisible()),
+      restart: () => this.terminal.reset(),
+      status: events.status,
+      ownsScroll: (owns) => (this.ownsScroll = owns),
+      submitted: events.submitted,
+      error: events.error,
+    })
+    this.terminal.onData((data) => this.connection.send({ type: 'input', data }))
+    const report = (): void => {
+      const buffer = this.terminal.buffer.active
+      events.atBottom(buffer.viewportY >= buffer.baseY)
+    }
+    this.terminal.onScroll(report)
+    this.terminal.attachCustomWheelEventHandler((event) => {
+      if (!this.ownsScroll) return true
+      this.scroll(event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / this.lineHeight() : event.deltaY)
+      return false
+    })
+    this.stopTouch = touchScroll(element, () => this.lineHeight(), (lines) => {
+      this.scroll(lines)
+      report()
+    })
+  }
+
+  /** Types keys as if they were pressed on the Mac. */
+  type(data: string): boolean {
+    this.terminal.scrollToBottom()
+    return this.connection.send({ type: 'input', data })
+  }
+
+  /** Sends a whole message. Returns false when offline. */
+  submit(text: string): boolean {
+    this.terminal.scrollToBottom()
+    return this.connection.send({ type: 'submit', data: text })
+  }
+
+  scrollToBottom(): void {
+    this.terminal.scrollToBottom()
+  }
+
+  focus(): void {
+    this.terminal.focus()
+  }
+
+  /** Fills the frame and tells the Mac the new size. */
+  fit(): void {
+    this.element.style.height = `${this.frameHeight()}px`
+    this.element.style.transform = ''
+    this.fitAddon.fit()
+    this.connection.resize(this.terminal.cols, this.terminal.rows)
+  }
+
+  /**
+   * While the phone keyboard is open the frame is shorter than the terminal.
+   * Moves the terminal up just enough to show its last written line.
+   */
+  keepVisible(): void {
+    const hidden = this.element.clientHeight - this.frameHeight()
+    if (hidden <= 0) return
+    const used = (this.lastUsedRow() + 2) * this.lineHeight()
+    const offset = Math.min(hidden, Math.max(0, used - this.frameHeight()))
+    this.element.style.transform = `translateY(${-offset}px)`
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.scrollTimer)
+    this.stopTouch()
+    this.connection.close()
+    this.terminal.dispose()
+  }
+
+  private frameHeight(): number {
+    return this.element.parentElement!.clientHeight
+  }
+
+  private lastUsedRow(): number {
+    const buffer = this.terminal.buffer.active
+    let row = this.terminal.rows - 1
+    while (row > buffer.cursorY && !buffer.getLine(buffer.viewportY + row)?.translateToString(true).trim()) row--
+    return row
+  }
+
+  private lineHeight(): number {
+    const screen = this.element.querySelector('.xterm-screen')
+    return (screen?.clientHeight ?? 0) / this.terminal.rows || 16
+  }
+
+  private scroll(lines: number): void {
+    if (!this.ownsScroll) {
+      this.terminal.scrollLines(lines)
+      return
+    }
+    // A full-screen CLI scrolls itself. Join steps so the Mac gets few messages.
+    this.waitingLines += lines
+    if (this.scrollTimer) return
+    this.scrollTimer = window.setTimeout(() => {
+      this.scrollTimer = 0
+      const whole = Math.round(this.waitingLines)
+      this.waitingLines = 0
+      if (whole !== 0) this.connection.send({ type: 'scroll', lines: whole })
+    }, REMOTE_SCROLL_EVERY)
+  }
+
+  private useGraphicsCard(): void {
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose()) // xterm.js then draws with the DOM.
+      this.terminal.loadAddon(webgl)
+    } catch {
+      // No WebGL here: the DOM renderer stays in use.
+    }
+  }
+}

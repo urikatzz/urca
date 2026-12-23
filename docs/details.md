@@ -1,0 +1,124 @@
+# Urca in detail
+
+## Sessions and tabs
+
+Tap **+** next to a project, then pick an agent, or Terminal for a plain shell.
+Sessions are listed under their project. Write in the box and tap Send; the keys above it
+go straight to the agent. Closing the app leaves the agent running, and opening
+the session again shows it as it is now. **×** on the open tab ends the agent.
+
+On a wide screen, **Split** shows up to four sessions next to each other: pick a
+session on the left for the new pane. **Hide** closes a pane and leaves its session
+running. For Urca on the Mac itself, run `urca link --local` and open the link; in
+Chrome it can be installed as an app.
+
+Every session of a project is a tab above the terminal. A tab shows what the agent
+says it is working on, or the first message you sent it. The spinner means that the
+agent printed something in the last two seconds, which all of them do while they work.
+
+## Worktrees
+
+Agents in the same folder can overwrite each other's work. Choose **Work in: New
+worktree** to give one a copy of its own, in `~/urca/worktrees/<project>/<name>` on a
+new branch `urca/<name>`.
+
+- It starts at the last commit. Uncommitted changes and files that git ignores, such as
+  `.env` or `node_modules`, are not in it.
+- Bring the work back like any branch: ask an agent in the project folder to
+  *"merge the branch urca/claude-1"*.
+- Stopping an agent keeps its worktree. To delete one, choose it under **Work in**.
+  Urca refuses while a session uses it or something is not committed, and keeps the
+  branch if it has commits that are not merged.
+
+## Agents that work together
+
+Ask any agent for help from another: *"Ask Codex to investigate the failing test
+and Pi to review its coverage. Compare their findings and propose a fix."*
+
+```sh
+urca delegate                                   # which agents can be workers
+urca delegate codex "Investigate the failing test"   # prints a job id
+urca result --wait 90s codex-1a2b3c4d
+```
+
+| Agent | As a worker | What stops it from writing |
+| --- | --- | --- |
+| Claude Code, Codex, Pi, OMP | yes | its own read-only settings |
+| OpenCode | yes | macOS sandbox around the project |
+| Hermes | yes | **only the instruction not to** |
+| Gemini, Cursor, Copilot, Amp, Grok, Goose, Droid, Qwen, Crush, Aider, Kimi | no, by hand only | |
+
+Hermes passes file work to its own background server, so nothing Urca can set
+holds it back. Agents in the last row appear once they are installed. Their
+background modes have not been checked, so Urca does not use them as workers.
+
+## Projects
+
+**Add project** in the app looks through your home folder, adds a folder, or makes
+a new one. In a terminal, which can also add folders outside your home folder:
+
+```sh
+cd ~/some/project && urca add     # or: urca add ~/some/project
+urca remove ~/some/project        # only takes it off the list
+```
+
+The app shows the change within a few seconds.
+
+## Config
+
+`~/.config/urca/config.json`. Run `urca autostart on` again after changing anything other
+than `projects`. An entry in `projects` ending in `/*` means every folder inside. Add an agent like this; the
+`worker` part is optional, and using a built-in id replaces that agent:
+
+```json
+{
+  "owner": "you@example.com",
+  "publicOrigin": "https://your-mac.your-tailnet.ts.net",
+  "projects": ["~/Documents/GitHub/*"],
+  "harnesses": [
+    {
+      "id": "mytool",
+      "name": "My Tool",
+      "command": "mytool",
+      "args": [],
+      "worker": { "args": ["run", "-"], "prompt": "stdin", "readOnly": "sandbox" }
+    }
+  ]
+}
+```
+
+`prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
+make it read-only), `sandbox` or `instruction`.
+
+## How it works
+
+```
+phone ── Tailscale ── urca serve (127.0.0.1) ── tmux ── claude, codex, pi …
+                                                          └─ urca delegate ── worker
+```
+
+- **Sessions** live in a private tmux server, so they survive the phone, the
+  browser and a restart of `urca serve`. They do not survive a restart of the Mac.
+- **Speed.** The message box is an ordinary phone text field, so typing sends
+  nothing. Agents are started in their inline mode, so the phone holds the history
+  and scrolls by itself. OpenCode has no such mode: there each scroll goes to the
+  Mac. The phone keyboard covers the terminal without resizing it, because a
+  resize makes the agent redraw everything.
+- **Access.** Whoever gets in controls a terminal, so three checks apply to every
+  request: a known address, the owner's Tailscale login (set by Tailscale Serve,
+  which removes forged copies), and a cookie that needs the access key. Requests
+  that change something must also come from Urca's own page.
+- **Workers** run for at most 30 minutes and cannot start workers. Their prompt,
+  output and exit code are kept in `~/.local/state/urca/jobs/`, readable only by you.
+- The access key is in `~/.config/urca/key`. Delete it and restart to sign out
+  every device.
+
+| Folder | Holds |
+| --- | --- |
+| `cmd/urca` | the commands |
+| `internal/session`, `internal/job`, `internal/harness` | the rules |
+| `internal/tmux`, `internal/worktree`, `internal/server`, `internal/autostart`, `internal/config`, `internal/folders`, `internal/env` | tmux, git, HTTP, login service, settings, browsing folders, environment |
+| `web` | the phone and desktop page |
+| `skills/orchestration` | what the agents are told |
+
+`make test` runs the tests. The tmux tests use a tmux server of their own.
