@@ -6,6 +6,7 @@ import { Screen } from './screen'
 import { isComplete, suggest, type Suggestion } from './suggest'
 import { Suggestions } from './Suggestions'
 import { useCommands } from './useCommands'
+import { usePictures } from './usePictures'
 
 // Drawn arrows, because Android's own are tiny.
 const KEYS: { label: ReactNode; name: string; data: string }[] = [
@@ -33,7 +34,8 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const holder = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const screen = useRef<Screen>(null)
-  const sending = useRef<string>(null)
+  const sending = useRef<{ text: string; pictures: string[] }>(null)
+  const chooser = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>('connecting')
   const [atBottom, setAtBottom] = useState(true)
   const [error, setError] = useState('')
@@ -48,6 +50,8 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const commands = useCommands(session.name, isCommand)
   const suggestions = isCommand && draft !== settled ? suggest(draft, commands ?? []) : []
   const listId = `commands-${session.name}`
+  const pictures = usePictures(session.name, setError)
+  const { remove: removePictures } = pictures
 
   const edit = (text: string): void => {
     setDraft(text)
@@ -65,6 +69,10 @@ export function TerminalView({ session, harnessName, children }: Props) {
     else localStorage.removeItem(draftKey)
   }, [draft, draftKey])
 
+  // The screen lives longer than one render, so it reads the current function.
+  const removeSent = useRef(removePictures)
+  removeSent.current = removePictures
+
   useEffect(() => {
     const element = holder.current!
     const current = new Screen(element, session.name, {
@@ -79,7 +87,9 @@ export function TerminalView({ session, harnessName, children }: Props) {
       submitted: () => {
         const sent = sending.current
         sending.current = null
-        setDraft((now) => (now === sent ? '' : now))
+        if (!sent) return
+        setDraft((now) => (now === sent.text ? '' : now))
+        removeSent.current(sent.pictures)
       },
     })
     screen.current = current
@@ -105,14 +115,30 @@ export function TerminalView({ session, harnessName, children }: Props) {
   }, [session.name, isShell])
 
   const send = (): void => {
-    if (sending.current !== null) return
+    if (sending.current !== null || pictures.uploading) return
     setError('')
-    if (screen.current?.submit(draft)) sending.current = draft
-    else setError('Not connected. Your text is kept here.')
+    const names = pictures.list.map((p) => p.name!)
+    if (screen.current?.submit(draft, names)) sending.current = { text: draft, pictures: pictures.list.map((p) => p.id) }
+    else setError('Not connected. Your message is kept here.')
+  }
+  /** Takes pictures that were pasted or dropped. Returns false when there are none. */
+  const take = (data: DataTransfer): boolean => {
+    const files = [...data.files].filter((f) => f.type.startsWith('image/'))
+    if (isShell || files.length === 0) return false
+    setError('')
+    pictures.add(files)
+    box.current?.focus()
+    return true
   }
 
   return (
-    <section className="view">
+    <section
+      className="view"
+      onPasteCapture={(e) => take(e.clipboardData) && e.preventDefault()}
+      onDragOver={(e) => !isShell && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      // Without this the browser would leave Urca and open the file.
+      onDrop={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); take(e.dataTransfer) }}
+    >
       {children}
       {STATUS[status] && <p className="notice" role="status">{STATUS[status]}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -133,7 +159,36 @@ export function TerminalView({ session, harnessName, children }: Props) {
           </button>
         ))}
       </div>
+      {pictures.list.length > 0 && (
+        <ul className="pictures" aria-label="Pictures to send">
+          {pictures.list.map((p, i) => (
+            <li key={p.id} className={p.name ? '' : 'uploading'}>
+              {p.thumbnail && <img src={p.thumbnail} alt={`Picture ${i + 1}`} />}
+              {!p.name && <span role="status" aria-label="Uploading" />}
+              <button aria-label={`Remove picture ${i + 1}`} onPointerDown={(e) => e.preventDefault()} onClick={() => pictures.remove([p.id])}><Icon name="close" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
+        {!isShell && (
+          <>
+            <input
+              ref={chooser}
+              id={`pictures-${session.name}`}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                setError('')
+                pictures.add(e.target.files ?? [])
+                e.target.value = '' // So that the same picture can be chosen again.
+              }}
+            />
+            <button type="button" className="attach" aria-label="Add pictures" onClick={() => chooser.current?.click()}><Icon name="picture" /></button>
+          </>
+        )}
         <textarea
           ref={box}
           id={`message-${session.name}`}
@@ -143,7 +198,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
           aria-label={prompt}
           onChange={(e) => {
             // In an empty box the phone's Enter key answers the agent's question.
-            if (draft === '' && e.target.value === '\n') screen.current?.type('\r')
+            if (draft === '' && pictures.list.length === 0 && e.target.value === '\n') screen.current?.type('\r')
             else edit(e.target.value)
           }}
           role="combobox"
@@ -168,7 +223,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
             send()
           }}
         />
-        <button type="submit" aria-label="Send" onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
+        <button type="submit" aria-label="Send" disabled={pictures.uploading} onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
       </form>
     </section>
   )

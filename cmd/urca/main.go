@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-const usage = `Usage: urca <command>
+const helpText = `Usage: urca <command>
 
 Set up:
   init           Create the config (--owner, --project, --origin)
@@ -39,12 +39,12 @@ var subcommands = map[string]func(app, []string) error{
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, helpText)
 		os.Exit(2)
 	}
 	run, known := subcommands[os.Args[1]]
 	if !known {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, helpText)
 		os.Exit(2)
 	}
 	a, err := newApp()

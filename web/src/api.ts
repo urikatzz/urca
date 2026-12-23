@@ -1,3 +1,4 @@
+import type { Account } from './limits'
 import type { Command } from './suggest'
 
 export type Session = {
@@ -20,7 +21,8 @@ export type State = { sessions: Session[]; harnesses: Harness[]; projects: Proje
 export class SignedOut extends Error {}
 
 async function call(path: string, init?: RequestInit, timeout = 15_000): Promise<Response> {
-  const response = await fetch(path, { ...init, signal: AbortSignal.timeout(timeout) })
+  const limit = AbortSignal.timeout(timeout)
+  const response = await fetch(path, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
   if (response.status === 401 && path !== '/api/login') throw new SignedOut()
   if (!response.ok) throw new Error((await response.text()).trim() || `Error ${response.status}`)
   return response
@@ -48,6 +50,12 @@ export const removeWorktree = async (path: string): Promise<string> =>
   (await (await call(withPath('/api/worktrees', path), { method: 'DELETE' })).json()).keptBranch
 export const loadCommands = async (name: string): Promise<Command[]> =>
   (await call(`/api/sessions/${encodeURIComponent(name)}/commands`)).json()
+export const loadUsage = async (): Promise<Account[]> => (await call('/api/usage')).json()
+// A phone away from home can be slow.
+const UPLOAD_TIMEOUT = 120_000
+/** Returns the name to send with the message. */
+export const uploadPicture = async (content: Blob, signal: AbortSignal): Promise<string> =>
+  (await (await call('/api/pictures', { method: 'POST', body: content, signal }, UPLOAD_TIMEOUT)).json()).name
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 

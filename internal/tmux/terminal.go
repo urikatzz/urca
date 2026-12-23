@@ -19,7 +19,10 @@ import (
 const (
 	maxScrollLines = 200
 	// CLIs treat an Enter that arrives together with a paste as part of it.
-	enterDelay    = 60 * time.Millisecond
+	enterDelay = 60 * time.Millisecond
+	// A CLI reads a picture after its path is pasted. Text that comes too soon
+	// could end up in front of it.
+	pictureDelay  = 400 * time.Millisecond
 	attachTimeout = 3 * time.Second
 	// tmux reads the clear and the resize from different places. This keeps them in order.
 	clearDelay = 50 * time.Millisecond
@@ -184,18 +187,45 @@ func (t *terminal) waitUntilAttached(ctx context.Context) error {
 	}
 }
 
-func (t *terminal) Submit(ctx context.Context, text string) error {
+type paste struct {
+	text string
+	wait time.Duration
+}
+
+// pastes splits a message into what is pasted one after the other. A CLI attaches
+// a picture when a paste is only its path, as when a file is dragged into it.
+func pastes(text string, pictures []string) []paste {
+	var all []paste
+	for _, p := range pictures {
+		all = append(all, paste{p, pictureDelay}, paste{" ", enterDelay})
+	}
+	switch {
+	case text == "":
+	case strings.HasPrefix(text, "/") && len(pictures) > 0:
+		// A command works only at the start.
+		all = append([]paste{{text + " ", enterDelay}}, all...)
+	default:
+		all = append(all, paste{text, enterDelay})
+	}
+	return all
+}
+
+// paste marks the text as a paste (-p), so that line breaks do not submit early.
+func (t *terminal) paste(ctx context.Context, text string) error {
+	_, err := t.host.run(ctx, []byte(text),
+		"load-buffer", "-b", t.name, "-", ";", "paste-buffer", "-p", "-r", "-d", "-b", t.name, "-t", t.pane())
+	return err
+}
+
+func (t *terminal) Submit(ctx context.Context, text string, pictures ...string) error {
 	if err := t.host.use(ctx, t); err != nil {
 		return err
 	}
-	if text != "" {
-		// -p marks it as a paste, so line breaks do not submit early.
-		_, err := t.host.run(ctx, []byte(text),
-			"load-buffer", "-b", t.name, "-", ";", "paste-buffer", "-p", "-r", "-d", "-b", t.name, "-t", t.pane())
-		if err != nil {
+	for _, p := range pastes(text, pictures) {
+		if err := t.paste(ctx, p.text); err != nil {
 			return err
 		}
-		time.Sleep(enterDelay)
+		time.Sleep(p.wait)
 	}
 	args := []string{"send-keys", "-t", t.pane(), "Enter"}
 	if task := session.TaskFrom(text); task != "" {

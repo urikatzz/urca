@@ -14,6 +14,7 @@ import (
 	"urca/internal/config"
 	"urca/internal/harness"
 	"urca/internal/session"
+	"urca/internal/usage"
 )
 
 // Sessions is what the server needs from session.Manager.
@@ -36,6 +37,9 @@ type Catalog struct {
 	IsRepository func(project string) bool
 	// Commands lists the slash commands of a harness in a folder.
 	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
+	// Usage reports what is left of each plan.
+	Usage    func(ctx context.Context) []usage.Account
+	Pictures Pictures
 }
 
 type server struct {
@@ -54,6 +58,8 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("DELETE /api/sessions/{name}", access.SignedIn(s.stop))
 	mux.HandleFunc("GET /api/sessions/{name}/commands", access.SignedIn(s.commands))
 	mux.HandleFunc("GET /api/sessions/{name}/terminal", access.SignedIn(s.terminal))
+	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
+	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
 	mux.HandleFunc("GET /api/folders", access.SignedIn(s.listFolders))
 	mux.HandleFunc("POST /api/projects", access.SignedIn(s.addProject))

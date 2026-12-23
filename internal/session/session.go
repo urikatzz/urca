@@ -70,8 +70,8 @@ type Terminal interface {
 	Use(ctx context.Context) error
 	// History returns the lines that scrolled off before this viewer attached.
 	History(ctx context.Context) ([]byte, error)
-	// Submit enters a whole message and presses Enter.
-	Submit(ctx context.Context, text string) error
+	// Submit enters a whole message and presses Enter. Pictures are paths of files.
+	Submit(ctx context.Context, text string, pictures ...string) error
 	// Scroll moves inside a full-screen CLI. Negative lines scroll up.
 	Scroll(ctx context.Context, lines int) error
 	// OwnsScroll reports whether the CLI, not the viewer, has to scroll.

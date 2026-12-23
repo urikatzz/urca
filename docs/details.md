@@ -39,6 +39,16 @@ Type `/` in the message box to see the agent's commands, then tap one. On a Mac,
 
 Urca asks Claude, Pi and OMP for their commands in the session's folder, so your own skills and commands are included. This calls no model. For Hermes it reads your skills folder, and for OpenCode your command files. The agents' own commands also come from a list in `internal/commands/builtin.json`, which is the only source for Codex. A list is kept for five minutes, and typing sends nothing to the Mac.
 
+## Pictures
+
+Tap the picture button next to the message box, choose one or more pictures, and send them with your message. On a Mac you can also paste a picture or drop it on the terminal. It works with every agent whose model can see pictures.
+
+Large pictures are made smaller first. Photos are also saved again without their details, such as where they were taken. Urca keeps the files in `~/.local/state/urca/pictures`. Whenever you add a picture, those older than seven days are deleted. The agent sends a picture to its AI provider, like the rest of your message.
+
+## Plan limits
+
+The panel above the projects shows what is left of your Claude and Codex plans, and when each limit resets. Urca asks the installed `claude` and `codex` programs, at most every two minutes and only while the panel is on screen. They use their own login, which Urca does not read, and no model is called. Agents that you use with an API key have no such limits.
+
 ## Agents that work together
 
 Ask any agent for help from another: *"Ask Codex to investigate the failing test

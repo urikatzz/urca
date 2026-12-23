@@ -8,6 +8,7 @@ import { ProjectList } from './ProjectList'
 import { SignIn } from './SignIn'
 import { TabBar } from './TabBar'
 import { TerminalView } from './TerminalView'
+import { Usage } from './Usage'
 import { useLayout } from './useLayout'
 import { useWide } from './useWide'
 
@@ -103,6 +104,7 @@ export function App() {
           <button onClick={() => setAdding(true)}><Icon name="add" />Add project</button>
         </header>
         {error && <p className="notice error" role="alert">{error}</p>}
+        <Usage visible={wide || !viewing} harnessName={harnessName} />
         <ProjectList
           state={state}
           shown={layout.panes}

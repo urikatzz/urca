@@ -11,7 +11,8 @@ type Handlers = {
 }
 
 type Outgoing =
-  | { type: 'input' | 'submit'; data: string }
+  | { type: 'input'; data: string }
+  | { type: 'submit'; data: string; pictures: string[] }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'scroll'; lines: number }
   | { type: 'ping' | 'use' }

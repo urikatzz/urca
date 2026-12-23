@@ -1,0 +1,71 @@
+// Package cli asks an installed coding CLI for facts about itself. No model is
+// called, and the CLI uses its own login, which Urca never reads.
+package cli
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+
+	"urca/internal/env"
+)
+
+const (
+	timeout = 10 * time.Second
+	maxLine = 8 << 20
+)
+
+// Program is a CLI in a mode that reads and writes one JSON message per line.
+type Program struct {
+	Command string
+	Args    []string
+	Folder  string
+}
+
+// Ask starts the program, sends the questions, and ends it at the first line that
+// answer accepts.
+func Ask(ctx context.Context, p Program, questions []string, answer func(line []byte) bool) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, p.Command, p.Args...)
+	cmd.Dir = p.Folder
+	cmd.Env = env.Clean()
+	// The CLI may start helpers, so end the whole group.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	defer func() {
+		cancel()
+		_ = cmd.Wait() // It was killed on purpose.
+	}()
+	if _, err := io.WriteString(stdin, strings.Join(questions, "\n")+"\n"); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(stdout)
+	lines.Buffer(nil, maxLine)
+	for lines.Scan() {
+		if answer(lines.Bytes()) {
+			return nil
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fmt.Errorf("%s ended without an answer", p.Command)
+}
