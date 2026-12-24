@@ -14,7 +14,7 @@ export type Session = {
   working: boolean
 }
 export type Worktree = { name: string; path: string; project: string }
-export type Harness = { id: string; name: string; canDelegate: boolean }
+export type Harness = { id: string; name: string; canDelegate: boolean; /** It can start on a message. */ canSchedule: boolean }
 export type Project = { name: string; path: string; git: boolean }
 export type State = { sessions: Session[]; harnesses: Harness[]; projects: Project[]; worktrees: Worktree[]; /** This browser runs on the Mac itself. */ atMac: boolean }
 
@@ -58,6 +58,21 @@ export const uploadPicture = async (content: Blob, signal: AbortSignal): Promise
   (await (await call('/api/pictures', { method: 'POST', body: content, signal }, UPLOAD_TIMEOUT)).json()).name
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
+
+/** What the owner decides about a schedule. The rules for when are in when.ts. */
+export type Plan = { harness: string; project: string; newWorktree: boolean; message: string; when: string }
+/** note says why a run was skipped or failed. */
+export type Run = { at: string; state: 'starting' | 'started' | 'skipped' | 'failed'; session?: string; note?: string }
+/** due is missing while paused. Runs are newest first. */
+export type Schedule = Plan & { id: string; paused: boolean; due?: string; requested: boolean; runs: Run[] }
+
+const ofSchedule = (id: string, step = ''): string => `/api/schedules/${encodeURIComponent(id)}${step && `/${step}`}`
+export const loadSchedules = async (): Promise<Schedule[]> => (await call('/api/schedules')).json()
+export const addSchedule = async (plan: Plan): Promise<void> => void (await call('/api/schedules', post(plan)))
+export const editSchedule = async (id: string, plan: Plan): Promise<void> =>
+  void (await call(ofSchedule(id), { ...post(plan), method: 'PUT' }))
+export const changeSchedule = async (id: string, step: 'run' | 'pause' | 'resume' | 'remove'): Promise<void> =>
+  void (await (step === 'remove' ? call(ofSchedule(id), { method: 'DELETE' }) : call(ofSchedule(id, step), { method: 'POST' })))
 
 const withPath = (url: string, path: string): string => `${url}?path=${encodeURIComponent(path)}`
 

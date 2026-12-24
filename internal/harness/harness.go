@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // PromptMode is how a worker CLI receives its prompt.
@@ -41,11 +43,35 @@ type Harness struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 	Worker  *Worker  `json:"worker,omitempty"`
+	// FirstMessage are the arguments that give the CLI a message to start on, with
+	// {} in its place. A CLI without them cannot be scheduled: typing a message into
+	// one that shows a question first, such as whether to trust a folder, could
+	// answer that question.
+	FirstMessage []string `json:"firstMessage,omitempty"`
 	// RepaintsScreen is true for a CLI that draws its whole screen again when the
 	// width changes.
 	RepaintsScreen bool `json:"repaintsScreen,omitempty"`
 	// Commands says where the CLI's slash commands can be read, if anywhere.
 	Commands CommandSource `json:"-"`
+}
+
+// CanStartOn reports whether the CLI can start on a message.
+func (h Harness) CanStartOn() bool { return len(h.FirstMessage) > 0 }
+
+// StartOn returns the command that starts the CLI on a message, or without one
+// if it is empty.
+func (h Harness) StartOn(message string) []string {
+	command := append([]string{h.Command}, h.Args...)
+	if message == "" {
+		return command
+	}
+	if strings.HasPrefix(message, "@") {
+		message = " " + message // Pi would take all of it for the name of a file.
+	}
+	for _, arg := range h.FirstMessage {
+		command = append(command, strings.ReplaceAll(arg, "{}", message))
+	}
+	return command
 }
 
 // CommandProtocol is how a CLI answers a program that asks for its commands.
@@ -81,6 +107,9 @@ func (h Harness) validate() error {
 	}
 	if h.Command == "" {
 		return fmt.Errorf("harness %s needs a command", h.ID)
+	}
+	if h.CanStartOn() && !slices.ContainsFunc(h.FirstMessage, func(arg string) bool { return strings.Contains(arg, "{}") }) {
+		return fmt.Errorf("harness %s: firstMessage needs {} where the message goes", h.ID)
 	}
 	if h.Worker == nil {
 		return nil

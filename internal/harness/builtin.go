@@ -4,14 +4,14 @@ import "os"
 
 const sessionHint = "You are running inside Urca. When asked to work with other coding agents " +
 	"(Codex, Claude, Pi, OMP, Hermes, OpenCode), use the urca-orchestration skill and the `urca` " +
-	"command, not Orca's orchestration skill."
+	"command, not Orca's orchestration skill. When asked to run something at set times, see `urca schedule help`."
 
 // builtins lists the CLIs Urca detects. Where a CLI has an inline display mode it
 // is chosen here: the phone then holds the history and scrolls without the Mac. Workers are declared only for CLIs whose
 // noninteractive mode was checked by running it; the rest are for manual use.
 func builtins() []Harness {
 	return []Harness{
-		{ID: "claude", Name: "Claude Code", Command: "claude", RepaintsScreen: true,
+		{ID: "claude", Name: "Claude Code", Command: "claude", RepaintsScreen: true, FirstMessage: []string{"--", "{}"},
 			Args:   []string{"--settings", `{"tui":"default"}`, "--append-system-prompt", sessionHint},
 			Worker: native("-p", "--tools", "Read,Grep,Glob", "--strict-mcp-config"),
 			// Hooks and MCP servers are left out, because nothing is going to run.
@@ -20,10 +20,10 @@ func builtins() []Harness {
 				"--settings", `{"disableAllHooks":true}`},
 				Files:  []string{".claude/commands/*.md", ".claude/commands/*/*.md"},
 				Skills: []string{".claude/skills/*/SKILL.md"}}},
-		{ID: "codex", Name: "Codex", Command: "codex",
+		{ID: "codex", Name: "Codex", Command: "codex", FirstMessage: []string{"--", "{}"},
 			Args:   []string{"--no-alt-screen"},
 			Worker: native("exec", "--sandbox", "read-only", "--color", "never", "-")},
-		{ID: "pi", Name: "Pi", Command: "pi",
+		{ID: "pi", Name: "Pi", Command: "pi", FirstMessage: []string{"--", "{}"},
 			Args:   []string{"--tui-mode", "regular", "--append-system-prompt", sessionHint},
 			Worker: native("--tools", "read,grep,find,ls", "--no-mcp", "-p"),
 			Commands: CommandSource{Protocol: CommandsFromPi, Args: []string{"--mode", "rpc", "--no-session"},
@@ -31,7 +31,7 @@ func builtins() []Harness {
 				Skills: []string{".pi/skills/*/SKILL.md", ".pi/skills/*/*/SKILL.md"}, SkillPrefix: "skill:"}},
 		// OMP asks before every read by default, which nobody can answer in a worker.
 		// "write" mode allows reads, and no writing tool is enabled.
-		{ID: "omp", Name: "OMP", Command: "omp",
+		{ID: "omp", Name: "OMP", Command: "omp", FirstMessage: []string{"--", "{}"},
 			Args:   []string{"--append-system-prompt=" + sessionHint},
 			Worker: native("-p", "--tools=read,grep,glob", "--approval-mode=write"),
 			Commands: CommandSource{Protocol: CommandsFromOMP, Args: []string{"--mode", "rpc", "--no-session"},
@@ -40,11 +40,11 @@ func builtins() []Harness {
 				Skills: []string{".omp/skills/*/SKILL.md", ".claude/skills/*/SKILL.md"}, SkillPrefix: "skill:"}},
 		// Hermes hands file work to its own background server, which neither the
 		// macOS sandbox nor HERMES_WRITE_SAFE_ROOT stopped from writing.
-		{ID: "hermes", Name: "Hermes", Command: "hermes",
+		{ID: "hermes", Name: "Hermes", Command: "hermes", FirstMessage: []string{"chat", "--query={}"},
 			Commands: CommandSource{Skills: []string{".hermes/skills/*/SKILL.md", ".hermes/skills/*/*/SKILL.md", ".hermes/skills/*/*/*/SKILL.md"}},
 			Worker: &Worker{Args: []string{"chat", "-Q", "-t", "file", "--query-file", "-"},
 				Prompt: PromptStdin, ReadOnly: ReadOnlyInstruction}},
-		{ID: "opencode", Name: "OpenCode", Command: "opencode",
+		{ID: "opencode", Name: "OpenCode", Command: "opencode", FirstMessage: []string{"--prompt={}"},
 			Worker: sandboxed("run", "--agent", "plan"),
 			Commands: CommandSource{Files: []string{".config/opencode/command/*.md", ".config/opencode/commands/*.md",
 				".opencode/command/*.md", ".opencode/commands/*.md"}}},

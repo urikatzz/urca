@@ -4,7 +4,8 @@ description: >-
   Work together with other coding agents installed on this Mac (Claude, Codex,
   Pi, OMP, Hermes, OpenCode) through the `urca` command. Use when the user asks
   another agent to investigate, review, compare or give a second opinion, for
-  example "ask Codex to investigate and Pi to review". Inside an Urca session
+  example "ask Codex to investigate and Pi to review", or when the user wants an
+  agent to run by itself at set times, such as every morning. Inside an Urca session
   (URCA_SESSION is set) use this instead of Orca's `orchestration` skill.
 ---
 
@@ -33,6 +34,13 @@ urca result --wait 90s codex-1a2b3c4d          # running, completed or failed, p
    worker that did not give one.
 6. Where workers disagree, check the code yourself and say which is right.
 7. Reply in this conversation.
+
+## Running an agent at set times
+
+`urca schedule help` shows how to add, list, change and remove schedules. Each run
+opens a normal session that starts on the message, so write the message like a task:
+it has to stand alone. Add or change a schedule only when the user asks for it, and
+tell them when it runs, which agent it starts and in which project.
 
 ## Rules
 

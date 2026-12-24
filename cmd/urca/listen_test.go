@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -28,7 +29,7 @@ func TestListenHelper(t *testing.T) {
 	_ = os.Setenv(helperRun, run+"I") // The next program in this process sees it.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, "%d %s", os.Getpid(), run) })
-	if err := listen(&http.Server{Addr: address, Handler: mux}); err != nil {
+	if err := listen(&http.Server{Addr: address, Handler: mux}, func(ctx context.Context) { <-ctx.Done() }); err != nil {
 		t.Fatal(err)
 	}
 }

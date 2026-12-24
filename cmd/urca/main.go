@@ -22,6 +22,7 @@ For agents:
   delegate                     List the agents that can be workers
   delegate <agent> "<task>"    Start a worker and print its job id
   result [--wait 90s] <job>    Show a worker's state and output
+  schedule                     List the schedules; urca schedule help shows more
 `
 
 var subcommands = map[string]func(app, []string) error{
@@ -34,6 +35,7 @@ var subcommands = map[string]func(app, []string) error{
 	"remove":        app.remove,
 	"delegate":      app.delegate,
 	"result":        app.result,
+	"schedule":      app.schedule,
 	"run-job":       app.runJob,
 }
 

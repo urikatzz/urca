@@ -246,3 +246,23 @@ func TestSizeFollowsTheViewerInUse(t *testing.T) {
 		_ = h.Stop(t.Context(), "urca-x-1")
 	}
 }
+
+func TestStartsOnALongMessage(t *testing.T) {
+	h := testHost(t)
+	message := "-fix #{pane_id} \"$HOME\" 'now'\nשלום " + strings.Repeat("x", 7900) + ";"
+	spec := session.Spec{Name: "urca-x-1", HarnessID: "x", Project: t.TempDir(), Task: "-fix; it;",
+		Command: []string{"/bin/sh", "-c", `printf '%s' "$1" > message; sleep 60`, "sh", message}}
+	if err := h.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && string(got) != message; time.Sleep(20 * time.Millisecond) {
+		got, _ = os.ReadFile(filepath.Join(spec.Project, "message"))
+	}
+	if string(got) != message {
+		t.Errorf("got %.80q, %d bytes", got, len(got))
+	}
+	if all, err := h.List(t.Context()); err != nil || all[0].Signals.Task != spec.Task {
+		t.Errorf("%+v %v", all, err)
+	}
+}

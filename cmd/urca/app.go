@@ -20,6 +20,7 @@ import (
 	"urca/internal/folders"
 	"urca/internal/harness"
 	"urca/internal/pictures"
+	"urca/internal/schedule"
 	"urca/internal/server"
 	"urca/internal/session"
 	"urca/internal/source"
@@ -91,11 +92,13 @@ func (a app) serve(args []string) error {
 			Commands: commands.NewCatalog(a.harnesses, home).List,
 			Usage:    usage.NewMeter(a.harnesses, home).Read,
 			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures")),
-			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{}}, page)
+			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{},
+			Schedules: a.schedules()}, page)
 
 	// Loopback only: other devices have to come through Tailscale Serve.
 	address := net.JoinHostPort("127.0.0.1", *port)
-	return listen(&http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 10 * time.Second})
+	return listen(&http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 10 * time.Second},
+		schedule.NewRunner(schedule.NewFile(a.paths.Schedules), manager).Run)
 }
 
 func (a app) link(args []string) error {

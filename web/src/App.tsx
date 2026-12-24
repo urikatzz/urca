@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { ProjectList } from './ProjectList'
 import { Resizer } from './Resizer'
 import { PanelTabs, SidePanel } from './SidePanel'
+import { Schedules } from './Schedules'
 import { SignIn } from './SignIn'
 import { appColumns, DEFAULTS, LIMITS, shares, type Tab } from './sizes'
 import { TabBar } from './TabBar'
@@ -39,6 +40,7 @@ export function App() {
   const [sizes, resize] = useSizes()
   /** The panel of a phone, which covers the terminal. */
   const [sheet, setSheet] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   const showTab = useCallback((tab: Tab): void => resize({ tab, panelOpen: true }), [resize])
   usePanelKeys(sizes, resize, wide)
 
@@ -161,6 +163,7 @@ export function App() {
         </header>
         {error && <p className="notice error" role="alert">{error}</p>}
         <Usage visible={wide || !viewing} harnessName={harnessName} />
+        <button className="project" onClick={() => setScheduling(true)}><Icon name="clock" /><strong>Schedules</strong><Icon name="go" /></button>
         <ProjectList
           state={state}
           shown={onScreen}
@@ -252,6 +255,14 @@ export function App() {
         </Dialog>
       )}
       {message && <button className="message" role="alert" aria-live="assertive" onClick={() => setMessage('')}>{message}<span aria-hidden="true"><Icon name="close" /></span></button>}
+      {scheduling && (
+        <Schedules
+          state={state}
+          project={inUse?.project}
+          onOpen={(name) => { setScheduling(false); changeLayout((now) => open(now, name)) }}
+          onClose={() => setScheduling(false)}
+        />
+      )}
       {startingIn && (
         <NewSession
           state={state}

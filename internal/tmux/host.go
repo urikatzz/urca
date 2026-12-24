@@ -99,6 +99,9 @@ func (h *Host) Start(ctx context.Context, s session.Spec) error {
 		";", "set-option", "-t", paneOf(s.Name), "@urca_project", literal(s.Project),
 		";", "set-option", "-t", paneOf(s.Name), "@urca_worktree", literal(s.Worktree),
 		";", "set-option", "-t", paneOf(s.Name), "@urca_repaints", flag(s.RepaintsScreen))
+	if s.Task != "" {
+		args = append(args, ";", "set-option", "-t", paneOf(s.Name), "--", "@urca_task", literal(s.Task))
+	}
 	_, err := h.run(ctx, nil, args...)
 	return err
 }

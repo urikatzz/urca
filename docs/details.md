@@ -58,6 +58,32 @@ new branch `urca/<name>`.
   Urca refuses while a session uses it or something is not committed, and keeps the
   branch if it has commits that are not merged.
 
+## Schedules
+
+Tap **Schedules** above the projects to let an agent start by itself: write what it should
+do, then choose the agent, the project and the days and time, every hour, or a cron rule.
+Each run opens a normal session, in the project folder or a new worktree. **Run now** starts
+one at once, also while the schedule is paused.
+
+```sh
+urca schedule                 # the list, with the next and the last run
+urca schedule add --agent claude --when "weekdays 09:00" "Review yesterday's commits"
+urca schedule help            # editing, pausing, worktrees and other times
+```
+
+Agents can use the command too, so you can ask one: *"do this every Monday at 9"*. What they
+add shows up in the list.
+
+- The agent keeps its own permission settings, so a run can stop to ask you something. In a
+  folder it does not know yet, it first asks whether to trust it: open it there once by hand.
+- Urca must be running and the Mac awake. A run that was missed starts once as soon as
+  possible, unless it is more than 12 hours late.
+- Sessions stay open until you close them. A run is skipped while an earlier one of the same
+  schedule is working, or while five of them are open. The schedule says so.
+- Times are in the Mac's time zone. After changing that, run `urca autostart on` again.
+- Terminal, and agents that Urca does not know how to start on a message, cannot be
+  scheduled.
+
 ## Command suggestions
 
 Type `/` in the message box to see the agent's commands, then tap one. On a Mac, use the arrow keys and Tab or Enter; Esc closes the list. Commands with fixed values, such as `/effort`, go on to suggest those.
@@ -112,7 +138,7 @@ The app shows the change within a few seconds.
 
 `~/.config/urca/config.json`. Run `urca autostart on` again after changing anything other
 than `projects`. An entry in `projects` ending in `/*` means every folder inside. Add an agent like this; the
-`worker` part is optional, and using a built-in id replaces that agent:
+`worker` and `firstMessage` parts are optional, and using a built-in id replaces that agent:
 
 ```json
 {
@@ -125,6 +151,7 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
       "name": "My Tool",
       "command": "mytool",
       "args": [],
+      "firstMessage": ["--", "{}"],
       "worker": { "args": ["run", "-"], "prompt": "stdin", "readOnly": "sandbox" }
     }
   ]
@@ -132,7 +159,8 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
 ```
 
 `prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
-make it read-only), `sandbox` or `instruction`.
+make it read-only), `sandbox` or `instruction`. `firstMessage` holds the arguments that start
+the agent on a message, with `{}` in its place; without it the agent cannot be scheduled.
 
 ## Signing
 
@@ -176,13 +204,15 @@ phone ── Tailscale ── urca serve (127.0.0.1) ── tmux ── claude, 
   that change something must also come from Urca's own page.
 - **Workers** run for at most 30 minutes and cannot start workers. Their prompt,
   output and exit code are kept in `~/.local/state/urca/jobs/`, readable only by you.
+- **Schedules** are kept in `~/.local/state/urca/schedules.json`. `urca serve` looks every
+  five seconds whether one is due.
 - The access key is in `~/.config/urca/key`. Delete it and restart to sign out
   every device.
 
 | Folder | Holds |
 | --- | --- |
 | `cmd/urca` | the commands |
-| `internal/session`, `internal/job`, `internal/harness` | the rules |
+| `internal/session`, `internal/job`, `internal/schedule`, `internal/harness` | the rules |
 | `internal/tmux`, `internal/git`, `internal/worktree`, `internal/source`, `internal/files`, `internal/checks`, `internal/server`, `internal/autostart`, `internal/config`, `internal/folders`, `internal/env` | tmux, git, worktrees, changes, files, GitHub checks, HTTP, login service, settings, choosing folders, environment |
 | `web` | the phone and desktop page |
 | `skills/orchestration` | what the agents are told |

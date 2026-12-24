@@ -1,6 +1,9 @@
 package harness
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestCustomHarnesses(t *testing.T) {
 	r, err := NewRegistry([]Harness{
@@ -34,5 +37,19 @@ func TestInvalidHarnessesAreRefused(t *testing.T) {
 		if _, err := NewRegistry([]Harness{h}); err == nil {
 			t.Errorf("accepted %+v", h)
 		}
+	}
+}
+
+func TestStartOn(t *testing.T) {
+	h := Harness{Command: "x", Args: []string{"-a"}, FirstMessage: []string{"--", "{}"}}
+	for message, want := range map[string][]string{
+		"": {"x", "-a"}, "-fix {}": {"x", "-a", "--", "-fix {}"}, "@a.txt sum up": {"x", "-a", "--", " @a.txt sum up"},
+	} {
+		if got := h.StartOn(message); !slices.Equal(got, want) {
+			t.Errorf("%q: %q", message, got)
+		}
+	}
+	if _, err := NewRegistry([]Harness{{ID: "x", Command: "x", FirstMessage: []string{"--prompt"}}}); err == nil {
+		t.Error("accepted firstMessage without a place for the message")
 	}
 }

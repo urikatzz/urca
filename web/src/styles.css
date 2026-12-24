@@ -22,7 +22,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 b { font-weight: inherit; }
 .icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: var(--raised); padding: 8px 14px; cursor: pointer; touch-action: manipulation; transition: background .12s; }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
@@ -33,8 +33,8 @@ button:disabled { opacity: .5; cursor: default; }
   button:hover:not(:disabled) { background: var(--lifted); }
   .primary:hover:not(:disabled) { background: #ff8f73; }
 }
-input, textarea { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--deep); padding: 10px 14px; }
-input { min-height: 44px; }
+input, textarea, select { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--deep); padding: 10px 14px; }
+input, select { min-height: 44px; }
 ::placeholder { color: #7596a0; }
 .search { position: relative; display: flex; align-items: center; gap: 8px; }
 .search > .icon { position: absolute; left: 12px; color: var(--soft); pointer-events: none; }
@@ -104,6 +104,16 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
 .places input { position: absolute; opacity: 0; width: 0; min-height: 0; padding: 0; }
 .places label:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--deep); font-weight: 600; }
 .places label:has(:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
+.places.days label { flex: 1; justify-content: center; padding: 6px 4px; }
+.schedule { display: grid; gap: 14px; }
+.schedule textarea { resize: none; field-sizing: content; min-height: 90px; max-height: 32dvh; }
+.sheet > .to-list { align-self: flex-start; margin: -8px 0 -4px -12px; }
+.steps { display: flex; gap: 8px; }
+.steps button { flex: 1; }
+.runs li { min-height: 44px; display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.runs span { flex: 1; overflow-wrap: anywhere; }
+.runs time { flex: none; color: var(--soft); }
+.label .problem, .runs .problem { color: var(--amber); }
 .agents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .agents li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .agents button { width: 100%; min-height: 56px; justify-content: flex-start; gap: 12px; font-weight: 550; }

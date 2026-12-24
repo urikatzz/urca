@@ -39,11 +39,12 @@ type Catalog struct {
 	// Commands lists the slash commands of a harness in a folder.
 	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
 	// Usage reports how much of each plan is used.
-	Usage    func(ctx context.Context) []usage.Account
-	Pictures Pictures
-	Explorer Explorer
-	Source   Source
-	Checks   Checks
+	Usage     func(ctx context.Context) []usage.Account
+	Pictures  Pictures
+	Explorer  Explorer
+	Source    Source
+	Checks    Checks
+	Schedules Schedules
 }
 
 type server struct {
@@ -72,6 +73,11 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("POST /api/sessions/{name}/messages", access.SignedIn(s.tell))
 	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
 	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
+	mux.HandleFunc("GET /api/schedules", access.SignedIn(s.listSchedules))
+	mux.HandleFunc("POST /api/schedules", access.SignedIn(s.addSchedule))
+	mux.HandleFunc("PUT /api/schedules/{id}", access.SignedIn(s.editSchedule))
+	mux.HandleFunc("DELETE /api/schedules/{id}", access.SignedIn(s.removeSchedule))
+	mux.HandleFunc("POST /api/schedules/{id}/{step}", access.SignedIn(s.changeSchedule))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
 	mux.HandleFunc("POST /api/projects", access.SignedIn(access.AtMac(s.addProject)))
 	mux.HandleFunc("DELETE /api/projects", access.SignedIn(s.removeProject))
@@ -122,6 +128,7 @@ type harnessView struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	CanDelegate bool   `json:"canDelegate"`
+	CanSchedule bool   `json:"canSchedule"`
 }
 
 type projectView struct {
@@ -149,7 +156,7 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	harnesses := []harnessView{}
 	for _, h := range s.catalog.Harnesses() {
-		harnesses = append(harnesses, harnessView{h.ID, h.Name, h.Worker != nil})
+		harnesses = append(harnesses, harnessView{h.ID, h.Name, h.Worker != nil, h.CanStartOn()})
 	}
 	if sessions == nil {
 		sessions = []session.Session{}

@@ -17,12 +17,14 @@ import (
 const (
 	requestsTimeout  = 3 * time.Second
 	terminalsTimeout = 2 * time.Second
+	workTimeout      = 2 * time.Second
 )
 
 // listen serves until a signal ends it. To reload, it runs the program file
 // again in this same process. macOS lets sessions into folders such as Documents
 // because of the process that started them, so they lose that when it ends.
-func listen(srv *http.Server) error {
+// work runs next to the server and has to return soon after its context ends.
+func listen(srv *http.Server, work func(context.Context)) error {
 	program, err := os.Executable()
 	if err != nil {
 		return err
@@ -31,6 +33,8 @@ func listen(srv *http.Server) error {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, autostart.ReloadSignal)
 	defer signal.Stop(signals)
 	closeTerminals := trackRequests(srv)
+
+	stopWork := inBackground(work)
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
@@ -44,11 +48,26 @@ func listen(srv *http.Server) error {
 	ending, done := context.WithTimeout(context.Background(), requestsTimeout)
 	defer done()
 	_ = srv.Shutdown(ending) // Slow requests are cut off after the timeout.
+	stopWork()
 	closeTerminals()
 	if received != autostart.ReloadSignal {
 		return nil
 	}
 	return fmt.Errorf("reload %s: %w", program, syscall.Exec(program, os.Args, os.Environ()))
+}
+
+// inBackground starts work and returns a function that ends it and waits for it.
+func inBackground(work func(context.Context)) (end func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { work(ctx); close(ended) }()
+	return func() {
+		cancel()
+		select {
+		case <-ended:
+		case <-time.After(workTimeout):
+		}
+	}
 }
 
 // trackRequests returns a function that ends the requests still open and waits

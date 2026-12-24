@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestWorktreeRules(t *testing.T) {
 		t.Fatalf("%+v %v", s, err)
 	}
 	var refusal Refusal
-	for _, o := range []Order{{"x", "/b", "/trees/x-1", false}, {"x", "/a", "/etc", false}} {
+	for _, o := range []Order{{HarnessID: "x", Project: "/b", Worktree: "/trees/x-1"}, {HarnessID: "x", Project: "/a", Worktree: "/etc"}} {
 		if _, err := m.Launch(t.Context(), o); !errors.As(err, &refusal) {
 			t.Errorf("%+v: %v", o, err)
 		}
@@ -130,5 +131,34 @@ func TestOnlyARunningAgentGetsMessages(t *testing.T) {
 	}
 	if len(host.heard) != 1 || host.heard[0] != "agent: fix" {
 		t.Errorf("heard %q", host.heard)
+	}
+}
+
+type messageHarness struct{}
+
+func (messageHarness) Find(id string) (harness.Harness, error) {
+	h := harness.Harness{ID: id, Name: id, Command: id, Args: []string{"-a"}}
+	if id == "starts" {
+		h.FirstMessage = []string{"--say={}"}
+	}
+	return h, nil
+}
+
+func TestStartsOnAMessage(t *testing.T) {
+	host := &fakeHost{}
+	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{})
+	if _, err := m.Launch(t.Context(), Order{HarnessID: "starts", Project: "/a", Message: "fix the {} bug\nplease"}); err != nil {
+		t.Fatal(err)
+	}
+	got := host.started[0]
+	if want := []string{"starts", "-a", "--say=fix the {} bug\nplease"}; !slices.Equal(got.Command, want) || got.Task != "fix the {} bug" {
+		t.Errorf("%q %q", got.Command, got.Task)
+	}
+	var refusal Refusal
+	if err := m.Check(Order{HarnessID: "other", Project: "/a", Message: "fix"}); !errors.As(err, &refusal) {
+		t.Error(err)
+	}
+	if err := m.Check(Order{HarnessID: "other", Project: "/a"}); err != nil {
+		t.Error(err)
 	}
 }
