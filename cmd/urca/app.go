@@ -13,6 +13,7 @@ import (
 
 	"github.com/mdp/qrterminal/v3"
 
+	"urca/internal/autostart"
 	"urca/internal/checks"
 	"urca/internal/commands"
 	"urca/internal/config"
@@ -83,6 +84,9 @@ func (a app) serve(args []string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
+	}
+	if autostart.IsService() {
+		go refreshPath(home) // In the background, because a login shell can be slow.
 	}
 	projects := a.projects()
 	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)))

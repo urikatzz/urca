@@ -33,7 +33,7 @@ func (a app) enableAutostart(home string) error {
 	if err != nil {
 		return err
 	}
-	shell := cmp.Or(os.Getenv("SHELL"), "/bin/zsh")
+	shell := loginShell()
 	path, err := autostart.LoginPath(home, os.Getenv("USER"), shell)
 	if err != nil {
 		return err
@@ -54,3 +54,17 @@ func (a app) enableAutostart(home string) error {
 	fmt.Println("Urca is running and will start at login. Turn it off with: urca autostart off")
 	return nil
 }
+
+// refreshPath replaces the PATH saved by `urca autostart on` with that of a new login
+// shell. An agent whose installer added a folder since is then found too.
+func refreshPath(home string) {
+	path, err := autostart.LoginPath(home, os.Getenv("USER"), loginShell())
+	if err == nil {
+		err = os.Setenv("PATH", path)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "urca: keeping the saved PATH:", err)
+	}
+}
+
+func loginShell() string { return cmp.Or(os.Getenv("SHELL"), "/bin/zsh") }

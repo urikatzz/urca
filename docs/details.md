@@ -122,6 +122,12 @@ Hermes passes file work to its own background server, so nothing Urca can set
 holds it back. Agents in the last row appear once they are installed. Their
 background modes have not been checked, so Urca does not use them as workers.
 
+The app lists only agents whose command is on your `PATH`, and looks again at every
+refresh. The login service reads the `PATH` of a new login shell each time it starts. If an
+installer added a new folder to it, run `urca autostart on` or log in again. With a changed
+`PATH` that command ends the server's process, which affects open sessions as described
+under [Updating](#updating).
+
 ## Projects
 
 **Add project** opens the Mac's own window to choose a folder or make a new one. It is

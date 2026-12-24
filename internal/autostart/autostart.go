@@ -48,6 +48,10 @@ func domain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
 
 func target() string { return domain() + "/" + Label }
 
+// IsService reports whether launchd runs this process as the service. The name alone
+// is not enough, because the sessions that the service starts inherit it.
+func IsService() bool { return os.Getppid() == 1 && os.Getenv("XPC_SERVICE_NAME") == Label }
+
 func isLoaded() bool { return launchctl("print", target()) == nil }
 
 // Enable installs the service and starts it. One that already runs with the same

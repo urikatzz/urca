@@ -50,6 +50,9 @@ export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemov
         </fieldset>
       )}
       {place === IN_NEW && <p className="hint">A separate copy on its own branch, made from the last commit. Changes you have not committed are not in it.</p>}
+      {!state.harnesses.some((h) => h.id !== 'terminal') && (
+        <p className="hint">No coding agents found on this Mac. Install one, such as Claude Code or Codex, and it will show up here. If it does not, run <code>urca autostart on</code> on your Mac.</p>
+      )}
       <ul className="agents">
         {state.harnesses.map((h) => (
           <li key={h.id}>
