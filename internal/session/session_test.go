@@ -78,7 +78,7 @@ func (anyHarness) Find(id string) (harness.Harness, error) {
 func TestWorktreeRules(t *testing.T) {
 	host, trees := &fakeHost{}, &fakeTrees{}
 	projects := func() []config.Project { return []config.Project{{Path: "/a"}, {Path: "/b"}} }
-	m := NewManager(host, anyHarness{}, projects, trees)
+	m := NewManager(host, anyHarness{}, projects, trees, noBriefs{})
 
 	s, err := m.Launch(t.Context(), Order{HarnessID: "x", Project: "/a", NewWorktree: true})
 	if err != nil || s.Worktree != "/trees/x-1" || host.started[0].Worktree != s.Worktree {
@@ -123,7 +123,7 @@ func TestOnlyARunningAgentGetsMessages(t *testing.T) {
 	host := &listener{sessions: []Session{
 		{Name: "agent", HarnessID: "claude"}, {Name: "shell", HarnessID: shellID}, {Name: "over", HarnessID: "claude", Ended: true},
 	}}
-	m := NewManager(host, anyHarness{}, nil, nil)
+	m := NewManager(host, anyHarness{}, nil, nil, noBriefs{})
 	for name, ok := range map[string]bool{"agent": true, "shell": false, "over": false, "unknown": false} {
 		if err := m.Tell(t.Context(), name, "fix"); (err == nil) != ok {
 			t.Errorf("%s: %v", name, err)
@@ -133,6 +133,10 @@ func TestOnlyARunningAgentGetsMessages(t *testing.T) {
 		t.Errorf("heard %q", host.heard)
 	}
 }
+
+type noBriefs struct{}
+
+func (noBriefs) Brief(string) (harness.Brief, error) { return harness.Brief{}, nil }
 
 type messageHarness struct{}
 
@@ -147,7 +151,7 @@ func (messageHarness) Find(id string) (harness.Harness, error) {
 
 func TestStartsOnAMessage(t *testing.T) {
 	host := &fakeHost{}
-	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{})
+	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{}, noBriefs{})
 	if _, err := m.Launch(t.Context(), Order{HarnessID: "starts", Project: "/a", Message: "fix the {} bug\nplease", Choices: harness.Choices{Model: "m"}}); err != nil {
 		t.Fatal(err)
 	}

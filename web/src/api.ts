@@ -86,6 +86,17 @@ export const addProject = async (): Promise<string | undefined> => {
 export const removeProject = async (path: string): Promise<void> =>
   void (await call(withPath('/api/projects', path), { method: 'DELETE' }))
 
+/** What every agent of a project is told when it starts. */
+export type Context = { instructions: string; files: { name: string; size: number }[] }
+const ofReference = (project: string, name: string): string => `/api/context/file?${new URLSearchParams({ path: project, name })}`
+export const loadContext = async (project: string): Promise<Context> => (await call(withPath('/api/context', project))).json()
+export const saveInstructions = async (project: string, instructions: string): Promise<void> =>
+  void (await call(withPath('/api/context', project), { ...post({ instructions }), method: 'PUT' }))
+export const addReference = async (project: string, file: File): Promise<void> =>
+  void (await call(ofReference(project, file.name), { method: 'PUT', body: file }, UPLOAD_TIMEOUT))
+export const removeReference = async (project: string, name: string): Promise<void> =>
+  void (await call(ofReference(project, name), { method: 'DELETE' }))
+
 export const folderName = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path
 
 /** A file or folder of a project. Its path starts at the project's folder. */

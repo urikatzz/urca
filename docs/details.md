@@ -58,6 +58,25 @@ new branch `urca/<name>`.
   Urca refuses while a session uses it or something is not committed, and keeps the
   branch if it has commits that are not merged.
 
+## Project context
+
+Tap **+** next to a project, then **Project context**, to write down what every agent in it
+should know: instructions, and reference files of up to 30 MB each. It works like the
+projects of Claude. Each agent you start there gets it, also in a worktree and on a schedule.
+
+- The instructions are saved while you type and are given to the agent in full, up to 20,000
+  bytes. Of the files it only gets the names, and it opens those it needs.
+- Agents that are already running keep what they started with.
+- It is kept in `~/.config/urca/context`, not in the project, so it is not in git, and agents
+  that you start without Urca do not get it. They still read the project's own `CLAUDE.md` or
+  `AGENTS.md`, and so do those in Urca. A project that you rename or move starts without
+  context.
+- The agent sends it to its AI provider, like the rest of the conversation.
+- Workers that an agent asks for help do not get it. The agent writes their task and can pass
+  on what matters.
+- It works with Claude, Codex, Pi, OMP, Hermes and OpenCode. OMP asks before it opens a file,
+  as it does for every file.
+
 ## Schedules
 
 Tap **Schedules** above the projects to let an agent start by itself: write what it should
@@ -147,7 +166,7 @@ The app shows the change within a few seconds.
 
 `~/.config/urca/config.json`. Run `urca autostart on` again after changing anything other
 than `projects`. An entry in `projects` ending in `/*` means every folder inside. Add an agent like this; the
-`worker`, `firstMessage`, `model` and `effort` parts are optional, and using a built-in id replaces that agent:
+`worker`, `firstMessage`, `model`, `effort` and `context` parts are optional, and using a built-in id replaces that agent:
 
 ```json
 {
@@ -163,6 +182,7 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
       "firstMessage": ["--", "{}"],
       "model": ["--model", "{}"],
       "effort": { "args": ["--effort", "{}"], "levels": ["low", "high"] },
+      "context": { "args": ["--system", "{}"] },
       "worker": { "args": ["run", "-"], "prompt": "stdin", "readOnly": "sandbox" }
     }
   ]
@@ -172,7 +192,10 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
 `prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
 make it read-only), `sandbox` or `instruction`. `firstMessage` holds the arguments that start
 the agent on a message, with `{}` in its place; without it the agent cannot be scheduled.
-`model` and `effort` do the same for what a schedule can choose.
+`model` and `effort` do the same for what a schedule can choose. `context` is how the agent
+is given the project context: `args`, or variables as `"env": ["NAME={}"]`. `{}` is the text,
+`{json}` the text as a JSON string, `{file}` a file with the text and `{folder}` the folder with
+the reference files. Arguments in `files` can let the agent read that folder without asking.
 
 ## Signing
 

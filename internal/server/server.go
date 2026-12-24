@@ -39,12 +39,13 @@ type Catalog struct {
 	// Commands lists the slash commands of a harness in a folder.
 	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
 	// Usage reports how much of each plan is used.
-	Usage     func(ctx context.Context) []usage.Account
-	Pictures  Pictures
-	Explorer  Explorer
-	Source    Source
-	Checks    Checks
-	Schedules Schedules
+	Usage       func(ctx context.Context) []usage.Account
+	Pictures    Pictures
+	Explorer    Explorer
+	Source      Source
+	Checks      Checks
+	Schedules   Schedules
+	Backgrounds Backgrounds
 }
 
 type server struct {
@@ -78,6 +79,10 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("PUT /api/schedules/{id}", access.SignedIn(s.editSchedule))
 	mux.HandleFunc("DELETE /api/schedules/{id}", access.SignedIn(s.removeSchedule))
 	mux.HandleFunc("POST /api/schedules/{id}/{step}", access.SignedIn(s.changeSchedule))
+	mux.HandleFunc("GET /api/context", s.ofProject(s.readBackground))
+	mux.HandleFunc("PUT /api/context", s.ofProject(s.writeBackground))
+	mux.HandleFunc("PUT /api/context/file", s.ofProject(s.addReference))
+	mux.HandleFunc("DELETE /api/context/file", s.ofProject(s.removeReference))
 	mux.HandleFunc("DELETE /api/worktrees", access.SignedIn(s.removeWorktree))
 	mux.HandleFunc("POST /api/projects", access.SignedIn(access.AtMac(s.addProject)))
 	mux.HandleFunc("DELETE /api/projects", access.SignedIn(s.removeProject))

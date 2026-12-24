@@ -33,6 +33,7 @@ var listFields = []string{
 // Host implements session.Host.
 type Host struct {
 	socket     string
+	stateDir   string
 	configPath string
 
 	mu sync.Mutex
@@ -57,7 +58,7 @@ func NewHost(stateDir, socket string) (*Host, error) {
 	if err := os.WriteFile(path, configFile, 0o600); err != nil {
 		return nil, err
 	}
-	return &Host{socket: socket, configPath: path, viewers: map[string]*terminal{}}, nil
+	return &Host{socket: socket, stateDir: stateDir, configPath: path, viewers: map[string]*terminal{}}, nil
 }
 
 func (h *Host) command(ctx context.Context, args ...string) *exec.Cmd {
@@ -91,7 +92,11 @@ func (h *Host) Start(ctx context.Context, s session.Spec) error {
 		// Going through env gives tmux several arguments, so it never uses a shell.
 		"--", "/usr/bin/env",
 	}
-	for _, arg := range s.Command {
+	command, err := h.shorten(s)
+	if err != nil {
+		return err
+	}
+	for _, arg := range command {
 		args = append(args, literal(arg))
 	}
 	args = append(args,
@@ -102,8 +107,26 @@ func (h *Host) Start(ctx context.Context, s session.Spec) error {
 	if s.Task != "" {
 		args = append(args, ";", "set-option", "-t", paneOf(s.Name), "--", "@urca_task", literal(s.Task))
 	}
-	_, err := h.run(ctx, nil, args...)
+	_, err = h.run(ctx, nil, args...)
 	return err
+}
+
+// maxCommand stays well below the 16 KB that tmux accepts for everything together.
+const maxCommand = 12 << 10
+
+// shorten returns the arguments for env. A command that is too long for tmux goes into
+// a script, which deletes itself.
+func (h *Host) shorten(s session.Spec) ([]string, error) {
+	command := slices.Concat(s.Env, s.Command)
+	script := `rm -f "$0"; exec /usr/bin/env`
+	for _, arg := range command {
+		script += " '" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+	}
+	if len(script) <= maxCommand {
+		return command, nil
+	}
+	path := filepath.Join(h.stateDir, "start-"+s.Name+".sh")
+	return []string{"/bin/sh", path}, os.WriteFile(path, []byte(script+"\n"), 0o600)
 }
 
 func flag(on bool) string {

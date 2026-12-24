@@ -2,6 +2,8 @@
 package harness
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -52,6 +54,8 @@ type Harness struct {
 	// is how to choose how hard it thinks. Without them the CLI's own settings hold.
 	Model  []string `json:"model,omitempty"`
 	Effort *Effort  `json:"effort,omitempty"`
+	// Context is how the CLI is told about its project, if it can be.
+	Context *Context `json:"context,omitempty"`
 	// RepaintsScreen is true for a CLI that draws its whole screen again when the
 	// width changes.
 	RepaintsScreen bool `json:"repaintsScreen,omitempty"`
@@ -64,6 +68,56 @@ type Effort struct {
 	// Args have {} in the place of the level.
 	Args   []string `json:"args"`
 	Levels []string `json:"levels"`
+}
+
+// Context is how a CLI is told something before its first message. In all parts,
+// {} stands for the text, {json} for the text as a JSON string, {file} for a file
+// with the text and {folder} for the folder with the reference files.
+type Context struct {
+	Args []string `json:"args,omitempty"`
+	// Env are variables, written as NAME=value.
+	Env []string `json:"env,omitempty"`
+	// Files are arguments that let the CLI read the folder without asking.
+	Files []string `json:"files,omitempty"`
+	// hint is what the CLI is always told, also without a brief.
+	hint string
+}
+
+// Brief is what an agent is told about its project. Either all parts are given or
+// none: a permission for an empty folder name could cover every folder.
+type Brief struct {
+	Text, File, Folder string
+}
+
+func (b Brief) fill(args []string) []string {
+	quoted := &strings.Builder{}
+	json := json.NewEncoder(quoted)
+	json.SetEscapeHTML(false)
+	_ = json.Encode(b.Text) // A string can always be encoded.
+	places := strings.NewReplacer("{}", b.Text, "{json}", strings.TrimSpace(quoted.String()), "{file}", b.File, "{folder}", b.Folder)
+	filled := make([]string, len(args))
+	for i, arg := range args {
+		filled[i] = places.Replace(arg)
+	}
+	return filled
+}
+
+// tell returns the arguments and variables that give the CLI a brief.
+func (h Harness) tell(b Brief) (args, env []string) {
+	if h.Context == nil {
+		return nil, nil
+	}
+	if h.Context.hint != "" {
+		b.Text = strings.TrimSpace(h.Context.hint + "\n\n" + b.Text)
+	}
+	if b.Text == "" {
+		return nil, nil
+	}
+	args = b.fill(h.Context.Args)
+	if b.Folder != "" { // It is empty when there is only the hint.
+		args = append(args, b.fill(h.Context.Files)...)
+	}
+	return args, b.fill(h.Context.Env)
 }
 
 // Choices replace a CLI's own settings for one session. Empty ones do not.
@@ -110,9 +164,10 @@ func (h Harness) Efforts() []string {
 func (h Harness) CanStartOn() bool { return len(h.FirstMessage) > 0 }
 
 // StartOn returns the command that starts the CLI on a message, or without one
-// if it is empty. The choices must be allowed.
-func (h Harness) StartOn(message string, c Choices) []string {
-	command := append([]string{h.Command}, h.Args...)
+// if it is empty, and the variables that it needs. The choices must be allowed.
+func (h Harness) StartOn(message string, c Choices, b Brief) (command, env []string) {
+	told, env := h.tell(b)
+	command = slices.Concat([]string{h.Command}, h.Args, told)
 	if c.Model != "" {
 		command = append(command, fill(h.Model, c.Model)...)
 	}
@@ -120,12 +175,12 @@ func (h Harness) StartOn(message string, c Choices) []string {
 		command = append(command, fill(h.Effort.Args, c.Effort)...)
 	}
 	if message == "" {
-		return command
+		return command, env
 	}
 	if strings.HasPrefix(message, "@") {
 		message = " " + message // Pi would take all of it for the name of a file.
 	}
-	return append(command, fill(h.FirstMessage, message)...)
+	return append(command, fill(h.FirstMessage, message)...), env
 }
 
 const place = "{}"
@@ -169,6 +224,19 @@ type CommandSource struct {
 // Ids become part of session names, tmux output and folder names.
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
+func (c Context) validate() error {
+	all := strings.Join(slices.Concat(c.Args, c.Env), "\n")
+	if !strings.Contains(all, "{}") && !strings.Contains(all, "{json}") && !strings.Contains(all, "{file}") {
+		return errors.New("context needs {}, {json} or {file} in args or env")
+	}
+	for _, v := range c.Env {
+		if name, _, ok := strings.Cut(v, "="); !ok || !validID.MatchString(name) {
+			return errors.New("context env needs entries like NAME={}")
+		}
+	}
+	return nil
+}
+
 func (h Harness) validate() error {
 	if !validID.MatchString(h.ID) {
 		return fmt.Errorf("harness id %q may only contain letters, digits, - and _", h.ID)
@@ -184,6 +252,11 @@ func (h Harness) validate() error {
 	}
 	if h.Effort != nil && (!hasPlace(h.Effort.Args) || len(h.Effort.Levels) == 0) {
 		return fmt.Errorf("harness %s: effort needs levels, and args with {} where the level goes", h.ID)
+	}
+	if h.Context != nil {
+		if err := h.Context.validate(); err != nil {
+			return fmt.Errorf("harness %s: %w", h.ID, err)
+		}
 	}
 	if h.Worker == nil {
 		return nil

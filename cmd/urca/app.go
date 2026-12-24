@@ -14,6 +14,7 @@ import (
 	"github.com/mdp/qrterminal/v3"
 
 	"urca/internal/autostart"
+	"urca/internal/background"
 	"urca/internal/checks"
 	"urca/internal/commands"
 	"urca/internal/config"
@@ -89,7 +90,8 @@ func (a app) serve(args []string) error {
 		go refreshPath(home) // In the background, because a login shell can be slow.
 	}
 	projects := a.projects()
-	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)))
+	backgrounds := background.NewStore(a.paths.Context)
+	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)), backgrounds)
 	access := server.NewAccess(token, a.config.Owner, a.config.PublicOrigin, *port)
 	handler := server.New(access, manager,
 		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: folders.NewPicker(), IsRepository: worktree.IsRepository,
@@ -97,7 +99,7 @@ func (a app) serve(args []string) error {
 			Usage:    usage.NewMeter(a.harnesses, home).Read,
 			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures")),
 			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{},
-			Schedules: a.schedules()}, page)
+			Schedules: a.schedules(), Backgrounds: backgrounds}, page)
 
 	// Loopback only: other devices have to come through Tailscale Serve.
 	address := net.JoinHostPort("127.0.0.1", *port)

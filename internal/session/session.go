@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"time"
@@ -61,6 +62,8 @@ type Spec struct {
 	Project   string
 	Worktree  string
 	Command   []string
+	// Env are more variables for the command, written as NAME=value.
+	Env []string
 	// Task names the work, if that is known already.
 	Task string
 	// RepaintsScreen is explained at harness.Harness.
@@ -134,16 +137,22 @@ func (r Rules) harnessFor(o Order) (harness.Harness, error) {
 	return h, nil
 }
 
+// Briefs says what an agent that starts now should know about its project.
+type Briefs interface {
+	Brief(project string) (harness.Brief, error)
+}
+
 // Manager applies Urca's rules on top of a Host.
 type Manager struct {
 	Rules
 	host      Host
 	worktrees Worktrees
+	briefs    Briefs
 }
 
 // NewManager wires a Manager.
-func NewManager(host Host, harnesses Harnesses, projects func() []config.Project, worktrees Worktrees) *Manager {
-	return &Manager{Rules: NewRules(harnesses, projects), host: host, worktrees: worktrees}
+func NewManager(host Host, harnesses Harnesses, projects func() []config.Project, worktrees Worktrees, briefs Briefs) *Manager {
+	return &Manager{Rules: NewRules(harnesses, projects), host: host, worktrees: worktrees, briefs: briefs}
 }
 
 // Launch starts a harness in a configured project or in one of its worktrees.
@@ -151,6 +160,12 @@ func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
 	h, err := m.harnessFor(o)
 	if err != nil {
 		return Session{}, err
+	}
+	var brief harness.Brief
+	if h.Context != nil {
+		if brief, err = m.briefs.Brief(o.Project); err != nil {
+			return Session{}, fmt.Errorf("read the project's context: %w", err)
+		}
 	}
 	var tree Worktree
 	switch {
@@ -166,7 +181,8 @@ func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
 		return Session{}, err
 	}
 	s := Session{Name: "urca-" + h.ID + "-" + randomID(), HarnessID: h.ID, Project: o.Project, Worktree: tree.Path, StartedAt: time.Now()}
-	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: h.StartOn(o.Message, o.Choices), Task: TaskFrom(o.Message), RepaintsScreen: h.RepaintsScreen}
+	command, env := h.StartOn(o.Message, o.Choices, brief)
+	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: command, Env: env, Task: TaskFrom(o.Message), RepaintsScreen: h.RepaintsScreen}
 	if err := m.host.Start(ctx, spec); err != nil {
 		if o.NewWorktree {
 			_, cleanup := m.worktrees.Remove(ctx, tree)

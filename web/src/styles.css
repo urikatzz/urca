@@ -114,6 +114,13 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
 .runs span { flex: 1; overflow-wrap: anywhere; }
 .runs time { flex: none; color: var(--soft); }
 .label .problem, .runs .problem { color: var(--amber); }
+.instructions, .references, .references ul { display: grid; gap: 8px; }
+.instructions h3 { display: flex; justify-content: space-between; }
+.instructions small, .references small { color: var(--soft); font-size: 12px; font-weight: 400; }
+.instructions textarea { resize: none; field-sizing: content; min-height: 140px; max-height: 40dvh; }
+.references li { min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.references li span { flex: 1; overflow-wrap: anywhere; }
+.references li .icon { color: var(--soft); }
 .agents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .agents li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .agents button { width: 100%; min-height: 56px; justify-content: flex-start; gap: 12px; font-weight: 550; }

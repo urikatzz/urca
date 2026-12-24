@@ -13,7 +13,10 @@ func builtins() []Harness {
 	return []Harness{
 		{ID: "claude", Name: "Claude Code", Command: "claude", RepaintsScreen: true, FirstMessage: []string{"--", "{}"},
 			Model: []string{"--model", "{}"}, Effort: &Effort{Args: []string{"--effort", "{}"}, Levels: []string{"low", "medium", "high", "xhigh", "max"}},
-			Args:   []string{"--settings", `{"tui":"default"}`, "--append-system-prompt", sessionHint},
+			Args: []string{"--settings", `{"tui":"default"}`},
+			Context: &Context{Args: []string{"--append-system-prompt", "{}"}, hint: sessionHint,
+				// With --add-dir, Claude would first ask whether to trust the folder.
+				Files: []string{"--allowedTools=Read(/{folder}/**)"}},
 			Worker: native("-p", "--tools", "Read,Grep,Glob", "--strict-mcp-config"),
 			// Hooks and MCP servers are left out, because nothing is going to run.
 			Commands: CommandSource{Protocol: CommandsFromClaude, Args: []string{"-p", "--input-format", "stream-json",
@@ -24,12 +27,14 @@ func builtins() []Harness {
 		{ID: "codex", Name: "Codex", Command: "codex", FirstMessage: []string{"--", "{}"},
 			// Codex calls -c deprecated, but 0.180 has no other option for the effort.
 			Model: []string{"--model", "{}"}, Effort: &Effort{Args: []string{"-c", "model_reasoning_effort={}"}, Levels: []string{"low", "medium", "high", "xhigh", "max", "ultra", "persistent"}},
-			Args:   []string{"--no-alt-screen"},
-			Worker: native("exec", "--sandbox", "read-only", "--color", "never", "-")},
+			Args:    []string{"--no-alt-screen"},
+			Context: &Context{Args: []string{"-c", "developer_instructions={json}"}},
+			Worker:  native("exec", "--sandbox", "read-only", "--color", "never", "-")},
 		{ID: "pi", Name: "Pi", Command: "pi", FirstMessage: []string{"--", "{}"},
 			Model: []string{"--model", "{}"}, Effort: &Effort{Args: []string{"--thinking", "{}"}, Levels: []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}},
-			Args:   []string{"--tui-mode", "regular", "--append-system-prompt", sessionHint},
-			Worker: native("--tools", "read,grep,find,ls", "--no-mcp", "-p"),
+			Args:    []string{"--tui-mode", "regular"},
+			Context: &Context{Args: []string{"--append-system-prompt", "{}"}, hint: sessionHint},
+			Worker:  native("--tools", "read,grep,find,ls", "--no-mcp", "-p"),
 			Commands: CommandSource{Protocol: CommandsFromPi, Args: []string{"--mode", "rpc", "--no-session"},
 				Files:  []string{".pi/prompts/*.md"},
 				Skills: []string{".pi/skills/*/SKILL.md", ".pi/skills/*/*/SKILL.md"}, SkillPrefix: "skill:"}},
@@ -37,8 +42,8 @@ func builtins() []Harness {
 		// "write" mode allows reads, and no writing tool is enabled.
 		{ID: "omp", Name: "OMP", Command: "omp", FirstMessage: []string{"--", "{}"},
 			Model: []string{"--model={}"}, Effort: &Effort{Args: []string{"--thinking={}"}, Levels: []string{"auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"}},
-			Args:   []string{"--append-system-prompt=" + sessionHint},
-			Worker: native("-p", "--tools=read,grep,glob", "--approval-mode=write"),
+			Context: &Context{Args: []string{"--append-system-prompt={}"}, hint: sessionHint},
+			Worker:  native("-p", "--tools=read,grep,glob", "--approval-mode=write"),
 			Commands: CommandSource{Protocol: CommandsFromOMP, Args: []string{"--mode", "rpc", "--no-session"},
 				// OMP also reads what a project has for Claude.
 				Files:  []string{".omp/commands/*.md", ".claude/commands/*.md", ".claude/commands/*/*.md"},
@@ -46,13 +51,15 @@ func builtins() []Harness {
 		// Hermes hands file work to its own background server, which neither the
 		// macOS sandbox nor HERMES_WRITE_SAFE_ROOT stopped from writing.
 		{ID: "hermes", Name: "Hermes", Command: "hermes", FirstMessage: []string{"chat", "--query={}"},
-			Model: []string{"--model", "{}"}, Effort: &Effort{Args: []string{"--reasoning", "{}"}, Levels: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}},
+			Context: &Context{Env: []string{"HERMES_EPHEMERAL_SYSTEM_PROMPT={}"}},
+			Model:   []string{"--model", "{}"}, Effort: &Effort{Args: []string{"--reasoning", "{}"}, Levels: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}},
 			Commands: CommandSource{Skills: []string{".hermes/skills/*/SKILL.md", ".hermes/skills/*/*/SKILL.md", ".hermes/skills/*/*/*/SKILL.md"}},
 			Worker: &Worker{Args: []string{"chat", "-Q", "-t", "file", "--query-file", "-"},
 				Prompt: PromptStdin, ReadOnly: ReadOnlyInstruction}},
 		{ID: "opencode", Name: "OpenCode", Command: "opencode", FirstMessage: []string{"--prompt={}"},
-			Model:  []string{"--model", "{}"},
-			Worker: sandboxed("run", "--agent", "plan"),
+			Context: &Context{Env: []string{`OPENCODE_CONFIG_CONTENT={"instructions":["{file}"],"permission":{"external_directory":{"{folder}/**":"allow"}}}`}},
+			Model:   []string{"--model", "{}"},
+			Worker:  sandboxed("run", "--agent", "plan"),
 			Commands: CommandSource{Files: []string{".config/opencode/command/*.md", ".config/opencode/commands/*.md",
 				".opencode/command/*.md", ".opencode/commands/*.md"}}},
 		{ID: "terminal", Name: "Terminal", Command: loginShell(), Args: []string{"-l"}},

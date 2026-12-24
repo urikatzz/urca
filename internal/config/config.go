@@ -34,7 +34,7 @@ type Project struct {
 
 // Paths locates Urca's private files, all outside any repository.
 type Paths struct {
-	Config, Token, Jobs, Schedules, State string
+	Config, Token, Context, Jobs, Schedules, State string
 }
 
 // DefaultPaths returns the per-user file locations.
@@ -48,6 +48,7 @@ func DefaultPaths() (Paths, error) {
 	return Paths{
 		Config:    filepath.Join(conf, "config.json"),
 		Token:     filepath.Join(conf, "key"),
+		Context:   filepath.Join(conf, "context"),
 		Jobs:      filepath.Join(state, "jobs"),
 		Schedules: filepath.Join(state, "schedules.json"),
 		State:     state,

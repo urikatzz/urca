@@ -52,7 +52,7 @@ func TestChoices(t *testing.T) {
 		if err := h.Allows(choices); err != nil {
 			t.Errorf("%+v: %v", choices, err)
 		}
-		if got := h.StartOn("fix", choices); !slices.Equal(got, want) {
+		if got, _ := h.StartOn("fix", choices, Brief{}); !slices.Equal(got, want) {
 			t.Errorf("%+v: %q", choices, got)
 		}
 	}
@@ -84,11 +84,58 @@ func TestStartOn(t *testing.T) {
 	for message, want := range map[string][]string{
 		"": {"x", "-a"}, "-fix {}": {"x", "-a", "--", "-fix {}"}, "@a.txt sum up": {"x", "-a", "--", " @a.txt sum up"},
 	} {
-		if got := h.StartOn(message, Choices{}); !slices.Equal(got, want) {
+		if got, _ := h.StartOn(message, Choices{}, Brief{}); !slices.Equal(got, want) {
 			t.Errorf("%q: %q", message, got)
 		}
 	}
 	if _, err := NewRegistry([]Harness{{ID: "x", Command: "x", FirstMessage: []string{"--prompt"}}}); err == nil {
 		t.Error("accepted firstMessage without a place for the message")
+	}
+}
+
+func TestBrief(t *testing.T) {
+	brief := Brief{Text: "say \"hi\" {file} & <go>", File: "/c/brief.md", Folder: "/c/files"}
+	h := Harness{Command: "x", FirstMessage: []string{"--", "{}"}, Context: &Context{
+		Args: []string{"-s", "{}", "-j={json}"}, Env: []string{"FILE={file}"}, Files: []string{"--dir={folder}"}}}
+	command, env := h.StartOn("fix {}", Choices{}, brief)
+	// Places in the text itself are left alone.
+	want := []string{"x", "-s", brief.Text, `-j="say \"hi\" {file} & <go>"`, "--dir=/c/files", "--", "fix {}"}
+	if !slices.Equal(command, want) || !slices.Equal(env, []string{"FILE=/c/brief.md"}) {
+		t.Errorf("%q %q", command, env)
+	}
+	if command, env := h.StartOn("", Choices{}, Brief{}); len(command) != 1 || len(env) != 0 {
+		t.Errorf("without a brief: %q %q", command, env)
+	}
+	h.Context.hint = "hint"
+	if command, _ := h.StartOn("", Choices{}, Brief{}); command[2] != "hint" {
+		t.Errorf("without a brief: %q", command)
+	}
+	if command, _ := h.StartOn("", Choices{}, Brief{Text: "b"}); command[2] != "hint\n\nb" || slices.Contains(command, "--dir=") {
+		t.Errorf("without files: %q", command)
+	}
+	for _, wrong := range []Context{{}, {Files: []string{"{folder}"}}, {Env: []string{"{}"}}, {Args: []string{"-s"}}} {
+		if _, err := NewRegistry([]Harness{{ID: "x", Command: "x", Context: &wrong}}); err == nil {
+			t.Errorf("accepted %+v", wrong)
+		}
+	}
+}
+
+func TestOpenCodeMayOnlyReadTheReferences(t *testing.T) {
+	r, err := NewRegistry(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range r.harnesses {
+		if h.ID != "opencode" {
+			continue
+		}
+		if _, env := h.StartOn("", Choices{}, Brief{}); len(env) != 0 {
+			t.Errorf("without a brief: %q", env)
+		}
+		_, env := h.StartOn("", Choices{}, Brief{Text: "x", File: "/c/brief.md", Folder: "/c/files"})
+		want := `OPENCODE_CONFIG_CONTENT={"instructions":["/c/brief.md"],"permission":{"external_directory":{"/c/files/**":"allow"}}}`
+		if !slices.Equal(env, []string{want}) {
+			t.Errorf("%q", env)
+		}
 	}
 }

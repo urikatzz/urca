@@ -266,3 +266,27 @@ func TestStartsOnALongMessage(t *testing.T) {
 		t.Errorf("%+v %v", all, err)
 	}
 }
+
+func TestStartsALongCommand(t *testing.T) {
+	h := testHost(t)
+	out := filepath.Join(t.TempDir(), "out")
+	long := strings.Repeat("it's $HOME \"x\"\n", 2000)
+	spec := session.Spec{Name: "urca-x-1", HarnessID: "x", Project: t.TempDir(), Env: []string{"TOLD=" + long},
+		Command: []string{"/bin/sh", "-c", `printf %s "$TOLD$1" > "$0.new"; mv "$0.new" "$0"; exec sleep 60`, out, long}}
+	if err := h.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	for range 100 {
+		if got, _ = os.ReadFile(out); got != nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if string(got) != long+long {
+		t.Errorf("got %d bytes, want %d", len(got), 2*len(long))
+	}
+	if left, _ := filepath.Glob(filepath.Join(h.stateDir, "start-*")); len(left) != 0 {
+		t.Errorf("left %q", left)
+	}
+}

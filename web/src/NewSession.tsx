@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { folderName, type Place, type State } from './api'
 import { Badge } from './Badge'
 import { Dialog } from './Dialog'
+import { Icon } from './Icon'
+import { ProjectContext } from './ProjectContext'
 
 const IN_PROJECT = ''
 const IN_NEW = 'new'
@@ -19,6 +21,7 @@ type Props = {
 export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemoveProject, onClose }: Props) {
   const [choice, setChoice] = useState(IN_PROJECT)
   const [busy, setBusy] = useState('')
+  const [inContext, setInContext] = useState(false)
   const listed = state.projects.find((p) => p.path === project)
   const worktrees = state.worktrees.filter((w) => w.project === project)
   const existing = worktrees.find((w) => w.path === choice)
@@ -34,6 +37,15 @@ export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemov
     setBusy(harness)
     await onLaunch(harness, place === IN_NEW ? { newWorktree: true } : { worktree: place })
     onClose()
+  }
+
+  if (inContext) {
+    return (
+      <Dialog title={`${folderName(project)} context`} onClose={onClose}>
+        <button className="quiet to-list" onClick={() => setInContext(false)}><Icon name="back" />Back</button>
+        <ProjectContext project={project} />
+      </Dialog>
+    )
   }
 
   return (
@@ -63,6 +75,7 @@ export function NewSession({ state, project, onLaunch, onRemoveWorktree, onRemov
           </li>
         ))}
       </ul>
+      {listed && <button className="project to-context" onClick={() => setInContext(true)}><Icon name="files" /><strong>Project context</strong><Icon name="go" /></button>}
       {existing ? (
         <button className="quiet" onClick={() => confirm(`Delete the worktree ${existing.name}? Files that git ignores, such as builds, are deleted with it.`) && onRemoveWorktree(existing.path)}>
           Delete worktree {existing.name}
