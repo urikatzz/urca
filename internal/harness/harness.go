@@ -48,6 +48,10 @@ type Harness struct {
 	// one that shows a question first, such as whether to trust a folder, could
 	// answer that question.
 	FirstMessage []string `json:"firstMessage,omitempty"`
+	// Model are the arguments that choose a model, with {} in its place, and Effort
+	// is how to choose how hard it thinks. Without them the CLI's own settings hold.
+	Model  []string `json:"model,omitempty"`
+	Effort *Effort  `json:"effort,omitempty"`
 	// RepaintsScreen is true for a CLI that draws its whole screen again when the
 	// width changes.
 	RepaintsScreen bool `json:"repaintsScreen,omitempty"`
@@ -55,23 +59,87 @@ type Harness struct {
 	Commands CommandSource `json:"-"`
 }
 
+// Effort is how a CLI is told how hard to think.
+type Effort struct {
+	// Args have {} in the place of the level.
+	Args   []string `json:"args"`
+	Levels []string `json:"levels"`
+}
+
+// Choices replace a CLI's own settings for one session. Empty ones do not.
+type Choices struct {
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+}
+
+// A model must not look like another option of the CLI.
+var validModel = regexp.MustCompile(`^[^\s\pC-][^\s\pC]*$`)
+
+// Allows reports why the CLI cannot start with these choices. Only the CLI knows
+// which models there are, so an unknown one shows up when it starts.
+func (h Harness) Allows(c Choices) error {
+	if c.Model != "" {
+		if len(h.Model) == 0 {
+			return fmt.Errorf("Urca does not know how to choose a model for %s", h.Name)
+		}
+		if !validModel.MatchString(c.Model) {
+			return fmt.Errorf("%q is not the name of a model", c.Model)
+		}
+	}
+	if c.Effort == "" {
+		return nil
+	}
+	if h.Effort == nil {
+		return fmt.Errorf("Urca does not know how to choose the effort for %s", h.Name)
+	}
+	if !slices.Contains(h.Effort.Levels, c.Effort) {
+		return fmt.Errorf("%s has no effort %q, only: %s", h.Name, c.Effort, strings.Join(h.Effort.Levels, ", "))
+	}
+	return nil
+}
+
+// Efforts are the levels to choose from, if any.
+func (h Harness) Efforts() []string {
+	if h.Effort == nil {
+		return []string{}
+	}
+	return h.Effort.Levels
+}
+
 // CanStartOn reports whether the CLI can start on a message.
 func (h Harness) CanStartOn() bool { return len(h.FirstMessage) > 0 }
 
 // StartOn returns the command that starts the CLI on a message, or without one
-// if it is empty.
-func (h Harness) StartOn(message string) []string {
+// if it is empty. The choices must be allowed.
+func (h Harness) StartOn(message string, c Choices) []string {
 	command := append([]string{h.Command}, h.Args...)
+	if c.Model != "" {
+		command = append(command, fill(h.Model, c.Model)...)
+	}
+	if c.Effort != "" {
+		command = append(command, fill(h.Effort.Args, c.Effort)...)
+	}
 	if message == "" {
 		return command
 	}
 	if strings.HasPrefix(message, "@") {
 		message = " " + message // Pi would take all of it for the name of a file.
 	}
-	for _, arg := range h.FirstMessage {
-		command = append(command, strings.ReplaceAll(arg, "{}", message))
+	return append(command, fill(h.FirstMessage, message)...)
+}
+
+const place = "{}"
+
+func fill(args []string, value string) []string {
+	filled := make([]string, len(args))
+	for i, arg := range args {
+		filled[i] = strings.ReplaceAll(arg, place, value)
 	}
-	return command
+	return filled
+}
+
+func hasPlace(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, place) })
 }
 
 // CommandProtocol is how a CLI answers a program that asks for its commands.
@@ -108,8 +176,14 @@ func (h Harness) validate() error {
 	if h.Command == "" {
 		return fmt.Errorf("harness %s needs a command", h.ID)
 	}
-	if h.CanStartOn() && !slices.ContainsFunc(h.FirstMessage, func(arg string) bool { return strings.Contains(arg, "{}") }) {
+	if h.CanStartOn() && !hasPlace(h.FirstMessage) {
 		return fmt.Errorf("harness %s: firstMessage needs {} where the message goes", h.ID)
+	}
+	if len(h.Model) > 0 && !hasPlace(h.Model) {
+		return fmt.Errorf("harness %s: model needs {} where the model goes", h.ID)
+	}
+	if h.Effort != nil && (!hasPlace(h.Effort.Args) || len(h.Effort.Levels) == 0) {
+		return fmt.Errorf("harness %s: effort needs levels, and args with {} where the level goes", h.ID)
 	}
 	if h.Worker == nil {
 		return nil

@@ -63,12 +63,13 @@ new branch `urca/<name>`.
 Tap **Schedules** above the projects to let an agent start by itself: write what it should
 do, then choose the agent, the project and the days and time, every hour, or a cron rule.
 Each run opens a normal session, in the project folder or a new worktree. **Run now** starts
-one at once, also while the schedule is paused.
+one at once, also while the schedule is paused. You can also choose the model and how hard
+it thinks; without that, the agent's own settings hold.
 
 ```sh
 urca schedule                 # the list, with the next and the last run
 urca schedule add --agent claude --when "weekdays 09:00" "Review yesterday's commits"
-urca schedule help            # editing, pausing, worktrees and other times
+urca schedule help            # models, editing, pausing, worktrees and other times
 ```
 
 Agents can use the command too, so you can ask one: *"do this every Monday at 9"*. What they
@@ -81,6 +82,8 @@ add shows up in the list.
 - Sessions stay open until you close them. A run is skipped while an earlier one of the same
   schedule is working, or while five of them are open. The schedule says so.
 - Times are in the Mac's time zone. After changing that, run `urca autostart on` again.
+- Write the model as the agent itself names it, such as `opus` for Claude. Urca does not know
+  which ones exist: with a wrong name the agent says so in the session, or uses its default.
 - Terminal, and agents that Urca does not know how to start on a message, cannot be
   scheduled.
 
@@ -144,7 +147,7 @@ The app shows the change within a few seconds.
 
 `~/.config/urca/config.json`. Run `urca autostart on` again after changing anything other
 than `projects`. An entry in `projects` ending in `/*` means every folder inside. Add an agent like this; the
-`worker` and `firstMessage` parts are optional, and using a built-in id replaces that agent:
+`worker`, `firstMessage`, `model` and `effort` parts are optional, and using a built-in id replaces that agent:
 
 ```json
 {
@@ -158,6 +161,8 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
       "command": "mytool",
       "args": [],
       "firstMessage": ["--", "{}"],
+      "model": ["--model", "{}"],
+      "effort": { "args": ["--effort", "{}"], "levels": ["low", "high"] },
       "worker": { "args": ["run", "-"], "prompt": "stdin", "readOnly": "sandbox" }
     }
   ]
@@ -167,6 +172,7 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
 `prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
 make it read-only), `sandbox` or `instruction`. `firstMessage` holds the arguments that start
 the agent on a message, with `{}` in its place; without it the agent cannot be scheduled.
+`model` and `effort` do the same for what a schedule can choose.
 
 ## Signing
 

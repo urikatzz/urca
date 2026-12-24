@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"urca/internal/harness"
 	"urca/internal/session"
 )
 
@@ -34,7 +35,8 @@ const (
 // Plan is what the owner decides.
 type Plan struct {
 	HarnessID string `json:"harness"`
-	Project   string `json:"project"`
+	harness.Choices
+	Project string `json:"project"`
 	// NewWorktree gives each run a worktree of its own.
 	NewWorktree bool `json:"newWorktree"`
 	// Message is what the agent is told.
@@ -44,7 +46,7 @@ type Plan struct {
 }
 
 func (p Plan) order() session.Order {
-	return session.Order{HarnessID: p.HarnessID, Project: p.Project, NewWorktree: p.NewWorktree, Message: p.Message}
+	return session.Order{HarnessID: p.HarnessID, Project: p.Project, NewWorktree: p.NewWorktree, Message: p.Message, Choices: p.Choices}
 }
 
 // Schedule is a plan with its state.
@@ -193,6 +195,8 @@ func changeOne(store Store, id string, edit func(*Schedule) error) error {
 
 func (b *Book) checked(p Plan) (Plan, error) {
 	p.Message = strings.TrimSpace(p.Message)
+	p.Model = strings.TrimSpace(p.Model)
+	p.Effort = strings.ToLower(strings.TrimSpace(p.Effort))
 	p.When = strings.ToLower(strings.Join(strings.Fields(p.When), " "))
 	switch {
 	case p.Message == "":

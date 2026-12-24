@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"urca/internal/env"
+	"urca/internal/harness"
 	"urca/internal/schedule"
 	"urca/internal/session"
 )
@@ -17,12 +18,18 @@ import (
 const (
 	scheduleHelp = `Usage:
   urca schedule                      List the schedules and their last runs
-  urca schedule add --agent <agent> --when <when> [--project <folder>] [--worktree] "<message>"
+  urca schedule add --agent <agent> --when <when> [options] "<message>"
   urca schedule edit <id> [the same options] ["<message>"]
   urca schedule run|pause|resume|remove <id>
 
-Each run opens a session that starts on the message. The folder must be one of
-Urca's projects; the default is this folder. --worktree gives each run a new one.
+Options:
+  --project <folder>   One of Urca's projects; the default is this folder
+  --worktree           Give each run a new worktree
+  --model <model>      As the agent itself names it; the default is the agent's own setting
+  --effort <level>     How hard it thinks, such as low or high; the default is the same
+
+Each run opens a session that starts on the message. With edit, --model "" goes back to
+the agent's own setting, and so does choosing another agent.
 
 <when> is in the Mac's own time:
   hourly   "daily 09:00"   "weekdays 09:00" (Monday to Friday)   "mon,thu 18:30"
@@ -118,13 +125,27 @@ func editSchedule(book *schedule.Book, args []string) error {
 
 // readPlan changes the parts of a plan that the arguments name.
 func readPlan(step string, p schedule.Plan, args []string) (schedule.Plan, error) {
+	before := p
 	flags := flag.NewFlagSet("schedule "+step, flag.ExitOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, scheduleHelp) }
 	flags.StringVar(&p.HarnessID, "agent", p.HarnessID, "")
+	flags.StringVar(&p.Model, "model", p.Model, "")
+	flags.StringVar(&p.Effort, "effort", p.Effort, "")
 	flags.StringVar(&p.When, "when", p.When, "")
 	flags.StringVar(&p.Project, "project", p.Project, "")
 	flags.BoolVar(&p.NewWorktree, "worktree", p.NewWorktree, "")
 	_ = flags.Parse(args) // ExitOnError handles mistakes.
+	if p.HarnessID != before.HarnessID {
+		// What was chosen for one agent means nothing to another.
+		named := map[string]bool{}
+		flags.Visit(func(f *flag.Flag) { named[f.Name] = true })
+		if !named["model"] {
+			p.Model = ""
+		}
+		if !named["effort"] {
+			p.Effort = ""
+		}
+	}
 	switch flags.NArg() {
 	case 0:
 	case 1:
@@ -158,12 +179,20 @@ func (a app) listSchedules() error {
 		if s.NewWorktree {
 			place += " (new worktree)"
 		}
-		fmt.Printf("%s  %s  %s  %s\n    %s\n    %s\n", s.ID, s.HarnessID, s.When, next, place, firstLine(s.Message))
+		fmt.Printf("%s  %s  %s  %s\n    %s\n    %s\n", s.ID, describeAgent(s.HarnessID, s.Choices), s.When, next, place, firstLine(s.Message))
 		if len(s.Runs) > 0 {
 			fmt.Printf("    last run: %s\n", describeRun(s.Runs[0]))
 		}
 	}
 	return nil
+}
+
+func describeAgent(id string, c harness.Choices) string {
+	chosen := slices.DeleteFunc([]string{c.Model, c.Effort}, func(s string) bool { return s == "" })
+	if len(chosen) == 0 {
+		return id
+	}
+	return id + " (" + strings.Join(chosen, ", ") + ")"
 }
 
 func describeRun(r schedule.Run) string {

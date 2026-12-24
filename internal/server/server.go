@@ -129,6 +129,9 @@ type harnessView struct {
 	Name        string `json:"name"`
 	CanDelegate bool   `json:"canDelegate"`
 	CanSchedule bool   `json:"canSchedule"`
+	// CanChooseModel and Efforts say what a schedule can choose.
+	CanChooseModel bool     `json:"canChooseModel"`
+	Efforts        []string `json:"efforts"`
 }
 
 type projectView struct {
@@ -156,7 +159,7 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	harnesses := []harnessView{}
 	for _, h := range s.catalog.Harnesses() {
-		harnesses = append(harnesses, harnessView{h.ID, h.Name, h.Worker != nil, h.CanStartOn()})
+		harnesses = append(harnesses, harnessView{h.ID, h.Name, h.Worker != nil, h.CanStartOn(), len(h.Model) > 0, h.Efforts()})
 	}
 	if sessions == nil {
 		sessions = []session.Session{}

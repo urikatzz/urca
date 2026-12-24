@@ -140,6 +140,7 @@ func (messageHarness) Find(id string) (harness.Harness, error) {
 	h := harness.Harness{ID: id, Name: id, Command: id, Args: []string{"-a"}}
 	if id == "starts" {
 		h.FirstMessage = []string{"--say={}"}
+		h.Model = []string{"--model", "{}"}
 	}
 	return h, nil
 }
@@ -147,15 +148,18 @@ func (messageHarness) Find(id string) (harness.Harness, error) {
 func TestStartsOnAMessage(t *testing.T) {
 	host := &fakeHost{}
 	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{})
-	if _, err := m.Launch(t.Context(), Order{HarnessID: "starts", Project: "/a", Message: "fix the {} bug\nplease"}); err != nil {
+	if _, err := m.Launch(t.Context(), Order{HarnessID: "starts", Project: "/a", Message: "fix the {} bug\nplease", Choices: harness.Choices{Model: "m"}}); err != nil {
 		t.Fatal(err)
 	}
 	got := host.started[0]
-	if want := []string{"starts", "-a", "--say=fix the {} bug\nplease"}; !slices.Equal(got.Command, want) || got.Task != "fix the {} bug" {
+	if want := []string{"starts", "-a", "--model", "m", "--say=fix the {} bug\nplease"}; !slices.Equal(got.Command, want) || got.Task != "fix the {} bug" {
 		t.Errorf("%q %q", got.Command, got.Task)
 	}
 	var refusal Refusal
 	if err := m.Check(Order{HarnessID: "other", Project: "/a", Message: "fix"}); !errors.As(err, &refusal) {
+		t.Error(err)
+	}
+	if err := m.Check(Order{HarnessID: "other", Project: "/a", Choices: harness.Choices{Model: "m"}}); !errors.As(err, &refusal) {
 		t.Error(err)
 	}
 	if err := m.Check(Order{HarnessID: "other", Project: "/a"}); err != nil {

@@ -51,6 +51,7 @@ type Order struct {
 	NewWorktree bool
 	// Message is what the CLI starts on. Without one it waits for the owner.
 	Message string
+	harness.Choices
 }
 
 // Spec is what a Host needs to start a session.
@@ -123,6 +124,9 @@ func (r Rules) harnessFor(o Order) (harness.Harness, error) {
 	if o.Message != "" && !h.CanStartOn() {
 		return h, Refusal(h.Name + " cannot start on a message, so it can only be used by hand.")
 	}
+	if err := h.Allows(o.Choices); err != nil {
+		return h, Refusal(err.Error())
+	}
 	known := func(p config.Project) bool { return p.Path == o.Project }
 	if !slices.ContainsFunc(r.projects(), known) {
 		return h, ErrUnknownProject
@@ -162,7 +166,7 @@ func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
 		return Session{}, err
 	}
 	s := Session{Name: "urca-" + h.ID + "-" + randomID(), HarnessID: h.ID, Project: o.Project, Worktree: tree.Path, StartedAt: time.Now()}
-	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: h.StartOn(o.Message), Task: TaskFrom(o.Message), RepaintsScreen: h.RepaintsScreen}
+	spec := Spec{Name: s.Name, HarnessID: h.ID, Project: s.Project, Worktree: s.Worktree, Command: h.StartOn(o.Message, o.Choices), Task: TaskFrom(o.Message), RepaintsScreen: h.RepaintsScreen}
 	if err := m.host.Start(ctx, spec); err != nil {
 		if o.NewWorktree {
 			_, cleanup := m.worktrees.Remove(ctx, tree)

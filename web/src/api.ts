@@ -14,7 +14,7 @@ export type Session = {
   working: boolean
 }
 export type Worktree = { name: string; path: string; project: string }
-export type Harness = { id: string; name: string; canDelegate: boolean; /** It can start on a message. */ canSchedule: boolean }
+export type Harness = { id: string; name: string; canDelegate: boolean; /** It can start on a message. */ canSchedule: boolean; canChooseModel: boolean; /** How hard it can be told to think. */ efforts: string[] }
 export type Project = { name: string; path: string; git: boolean }
 export type State = { sessions: Session[]; harnesses: Harness[]; projects: Project[]; worktrees: Worktree[]; /** This browser runs on the Mac itself. */ atMac: boolean }
 
@@ -60,7 +60,7 @@ export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 
 /** What the owner decides about a schedule. The rules for when are in when.ts. */
-export type Plan = { harness: string; project: string; newWorktree: boolean; message: string; when: string }
+export type Plan = { harness: string; /** Without one, the agent's own setting holds. */ model?: string; effort?: string; project: string; newWorktree: boolean; message: string; when: string }
 /** note says why a run was skipped or failed. */
 export type Run = { at: string; state: 'starting' | 'started' | 'skipped' | 'failed'; session?: string; note?: string }
 /** due is missing while paused. Runs are newest first. */

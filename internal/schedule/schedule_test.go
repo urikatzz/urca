@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"urca/internal/harness"
 	"urca/internal/session"
 )
 
@@ -193,6 +194,18 @@ func TestPlansAreChecked(t *testing.T) {
 	}
 	if all, _ := f.book.List(); len(all) != 0 {
 		t.Errorf("%+v", all)
+	}
+}
+
+func TestChoicesReachTheSession(t *testing.T) {
+	store := NewFile(filepath.Join(t.TempDir(), "schedules.json"))
+	want := harness.Choices{Model: "gpt-6.1-sol", Effort: "low"}
+	if _, err := NewBook(store, anyOrder{}).Add(Plan{Message: "x", When: "hourly", Choices: harness.Choices{Model: " gpt-6.1-sol ", Effort: "Low"}}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Load()
+	if err != nil || len(saved) != 1 || saved[0].order().Choices != want {
+		t.Fatalf("%+v %v", saved, err)
 	}
 }
 

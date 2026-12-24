@@ -8,6 +8,8 @@ const KINDS: { value: Timing['every']; label: string }[] = [
   { value: 'cron', label: 'Cron' },
 ]
 
+const AS_SET = "The agent's own setting"
+
 type Props = {
   state: State
   /** The one to change, or nothing for a new one. */
@@ -33,6 +35,7 @@ export function ScheduleForm({ state, schedule, project, busy, onSave }: Props) 
   const toggle = (day: Day): void => time({ days: timing.days.includes(day) ? timing.days.filter((d) => d !== day) : [...timing.days, day] })
 
   const listed = projects.find((p) => p.path === plan.project)
+  const agent = agents.find((h) => h.id === plan.harness)
   // A worktree needs a git repository.
   const newWorktree = plan.newWorktree && (listed?.git ?? true)
   const when = writeTiming(timing)
@@ -42,8 +45,8 @@ export function ScheduleForm({ state, schedule, project, busy, onSave }: Props) 
 
   const submit = (e: FormEvent): void => {
     e.preventDefault()
-    const { harness, message } = plan
-    const next: Plan = { harness, project: plan.project, newWorktree, message, when }
+    const { harness, model, effort, message } = plan
+    const next: Plan = { harness, model, effort, project: plan.project, newWorktree, message, when }
     onSave(async () => { await (schedule ? editSchedule(schedule.id, next) : addSchedule(next)) })
   }
 
@@ -57,11 +60,26 @@ export function ScheduleForm({ state, schedule, project, busy, onSave }: Props) 
         <legend>Agent</legend>
         {agents.map((h) => (
           <label key={h.id}>
-            <input type="radio" name="agent" checked={plan.harness === h.id} onChange={() => change({ harness: h.id })} />
+            <input type="radio" name="agent" checked={plan.harness === h.id} onChange={() => change({ harness: h.id, model: undefined, effort: undefined })} />
             {h.name}
           </label>
         ))}
       </fieldset>
+      {agent?.canChooseModel && (
+        <label>
+          <h3>Model</h3>
+          <input value={plan.model ?? ''} placeholder={AS_SET} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => change({ model: e.target.value })} />
+        </label>
+      )}
+      {agent && agent.efforts.length > 0 && (
+        <label>
+          <h3>Effort</h3>
+          <select value={plan.effort ?? ''} onChange={(e) => change({ effort: e.target.value })}>
+            <option value="">{AS_SET}</option>
+            {agent.efforts.map((level) => <option key={level} value={level}>{level}</option>)}
+          </select>
+        </label>
+      )}
       <label>
         <h3>Project</h3>
         <select value={plan.project} onChange={(e) => change({ project: e.target.value })}>
