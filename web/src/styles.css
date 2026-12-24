@@ -106,6 +106,8 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
 .places label:has(:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
 .places.days label { flex: 1; justify-content: center; padding: 6px 4px; }
 .schedule { display: grid; gap: 14px; }
+.schedule .field input { margin-bottom: 8px; }
+.schedule .field .hint { margin-top: 8px; }
 .schedule textarea { resize: none; field-sizing: content; min-height: 90px; max-height: 32dvh; }
 .sheet > .to-list { align-self: flex-start; margin: -8px 0 -4px -12px; }
 .steps { display: flex; gap: 8px; }

@@ -11,16 +11,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
+	"urca/internal/cli"
 	"urca/internal/harness"
 )
 
-const (
-	keepFor        = 5 * time.Minute
-	maxDescription = 160
-)
+const maxDescription = 160
 
 // Option is one value a command accepts.
 type Option struct {
@@ -59,22 +55,12 @@ type Harnesses interface {
 type Catalog struct {
 	harnesses Harnesses
 	home      string
-
-	mu    sync.Mutex
-	cache map[string]*report
-}
-
-// report is what a CLI said about itself. It has its own lock, so a slow CLI does
-// not hold up the others.
-type report struct {
-	mu       sync.Mutex
-	commands []Command
-	readAt   time.Time
+	kept      cli.Kept[[]Command]
 }
 
 // NewCatalog returns a Catalog that looks for the owner's commands in home.
 func NewCatalog(harnesses Harnesses, home string) *Catalog {
-	return &Catalog{harnesses: harnesses, home: home, cache: map[string]*report{}}
+	return &Catalog{harnesses: harnesses, home: home}
 }
 
 // List returns the commands of a harness in a folder, in alphabetical order. If
@@ -91,25 +77,10 @@ func (c *Catalog) List(ctx context.Context, harnessID, folder string) []Command 
 }
 
 func (c *Catalog) reported(ctx context.Context, h harness.Harness) []Command {
-	c.mu.Lock()
-	r := c.cache[h.ID]
-	if r == nil {
-		r = &report{}
-		c.cache[h.ID] = r
-	}
-	c.mu.Unlock()
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if time.Since(r.readAt) < keepFor {
-		return r.commands
-	}
-	found, err := ask(ctx, h, c.home)
+	found, err := c.kept.Get(h.ID, func() ([]Command, error) { return ask(ctx, h, c.home) })
 	if err != nil {
 		log.Printf("read the commands of %s: %v", h.ID, err)
-		return nil // Try again next time.
 	}
-	r.commands, r.readAt = found, time.Now()
 	return found
 }
 

@@ -1,3 +1,4 @@
+import type { Model } from './models'
 import type { Account } from './limits'
 import type { Command } from './suggest'
 
@@ -58,6 +59,10 @@ export const uploadPicture = async (content: Blob, signal: AbortSignal): Promise
   (await (await call('/api/pictures', { method: 'POST', body: content, signal }, UPLOAD_TIMEOUT)).json()).name
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
+
+/** Asks the agent itself, which can take a few seconds. */
+export const loadModels = async (harness: string): Promise<Model[]> =>
+  (await call(`/api/harnesses/${encodeURIComponent(harness)}/models`)).json()
 
 /** What the owner decides about a schedule. The rules for when are in when.ts. */
 export type Plan = { harness: string; /** Without one, the agent's own setting holds. */ model?: string; effort?: string; project: string; newWorktree: boolean; message: string; when: string }

@@ -13,6 +13,7 @@ import (
 	"urca/internal/commands"
 	"urca/internal/config"
 	"urca/internal/harness"
+	"urca/internal/models"
 	"urca/internal/session"
 	"urca/internal/usage"
 )
@@ -38,6 +39,8 @@ type Catalog struct {
 	IsRepository func(project string) bool
 	// Commands lists the slash commands of a harness in a folder.
 	Commands func(ctx context.Context, harnessID, folder string) []commands.Command
+	// Models lists the models that a harness can use.
+	Models func(ctx context.Context, harnessID string) ([]models.Model, error)
 	// Usage reports how much of each plan is used.
 	Usage       func(ctx context.Context) []usage.Account
 	Pictures    Pictures
@@ -74,6 +77,7 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("POST /api/sessions/{name}/messages", access.SignedIn(s.tell))
 	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
 	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
+	mux.HandleFunc("GET /api/harnesses/{id}/models", access.SignedIn(s.models))
 	mux.HandleFunc("GET /api/schedules", access.SignedIn(s.listSchedules))
 	mux.HandleFunc("POST /api/schedules", access.SignedIn(s.addSchedule))
 	mux.HandleFunc("PUT /api/schedules/{id}", access.SignedIn(s.editSchedule))
@@ -191,6 +195,17 @@ func (s *server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, created)
+}
+
+// models lists what a schedule can choose. Asking the agent can take seconds, so it
+// is not part of the state.
+func (s *server) models(w http.ResponseWriter, r *http.Request) {
+	found, err := s.catalog.Models(r.Context(), r.PathValue("id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, found)
 }
 
 func (s *server) commands(w http.ResponseWriter, r *http.Request) {

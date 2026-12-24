@@ -101,8 +101,11 @@ add shows up in the list.
 - Sessions stay open until you close them. A run is skipped while an earlier one of the same
   schedule is working, or while five of them are open. The schedule says so.
 - Times are in the Mac's time zone. After changing that, run `urca autostart on` again.
-- Write the model as the agent itself names it, such as `opus` for Claude. Urca does not know
-  which ones exist: with a wrong name the agent says so in the session, or uses its default.
+- The app lists the models that the agent itself reports, and the efforts of the chosen one.
+  Urca asks at most every five minutes, in your home folder, and calls no model. For Hermes
+  it reads the list that `hermes model` keeps, for the provider in use.
+- With the command, write the model as the agent names it, such as `opus` for Claude. It is
+  not checked: with a wrong name the agent says so in the session, or uses its default.
 - Terminal, and agents that Urca does not know how to start on a message, cannot be
   scheduled.
 
@@ -166,7 +169,7 @@ The app shows the change within a few seconds.
 
 `~/.config/urca/config.json`. Run `urca autostart on` again after changing anything other
 than `projects`. An entry in `projects` ending in `/*` means every folder inside. Add an agent like this; the
-`worker`, `firstMessage`, `model`, `effort` and `context` parts are optional, and using a built-in id replaces that agent:
+`worker`, `firstMessage`, `model`, `models`, `effort` and `context` parts are optional, and using a built-in id replaces that agent:
 
 ```json
 {
@@ -181,6 +184,7 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
       "args": [],
       "firstMessage": ["--", "{}"],
       "model": ["--model", "{}"],
+      "models": ["small", "large"],
       "effort": { "args": ["--effort", "{}"], "levels": ["low", "high"] },
       "context": { "args": ["--system", "{}"] },
       "worker": { "args": ["run", "-"], "prompt": "stdin", "readOnly": "sandbox" }
@@ -192,7 +196,8 @@ than `projects`. An entry in `projects` ending in `/*` means every folder inside
 `prompt` is `stdin` or `argument`. `readOnly` is `native` (the arguments already
 make it read-only), `sandbox` or `instruction`. `firstMessage` holds the arguments that start
 the agent on a message, with `{}` in its place; without it the agent cannot be scheduled.
-`model` and `effort` do the same for what a schedule can choose. `context` is how the agent
+`model` and `effort` do the same for what a schedule can choose, and `models` are the names to
+choose from in the app. `context` is how the agent
 is given the project context: `args`, or variables as `"env": ["NAME={}"]`. `{}` is the text,
 `{json}` the text as a JSON string, `{file}` a file with the text and `{folder}` the folder with
 the reference files. Arguments in `files` can let the agent read that folder without asking.

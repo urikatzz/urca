@@ -27,11 +27,7 @@ type Program struct {
 	Folder  string
 }
 
-// Ask starts the program, sends the questions, and ends it at the first line that
-// answer accepts.
-func Ask(ctx context.Context, p Program, questions []string, answer func(line []byte) bool) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+func (p Program) command(ctx context.Context) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, p.Command, p.Args...)
 	cmd.Dir = p.Folder
 	cmd.Env = env.Clean()
@@ -39,6 +35,26 @@ func Ask(ctx context.Context, p Program, questions []string, answer func(line []
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
+	return cmd
+}
+
+// Output runs a program that ends by itself and returns what it printed.
+func Output(ctx context.Context, p Program) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	output, err := p.command(ctx).Output()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return output, err
+}
+
+// Ask starts the program, sends the questions, and ends it at the first line that
+// answer accepts.
+func Ask(ctx context.Context, p Program, questions []string, answer func(line []byte) bool) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := p.command(ctx)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

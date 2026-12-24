@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { addSchedule, editSchedule, folderName, type Plan, type Schedule, type State } from './api'
+import { ModelChoice } from './ModelChoice'
 import { DAYS, dayName, NEW_TIMING, readTiming, writeTiming, type Day, type Timing } from './when'
 
 const KINDS: { value: Timing['every']; label: string }[] = [
@@ -7,8 +8,6 @@ const KINDS: { value: Timing['every']; label: string }[] = [
   { value: 'hour', label: 'Every hour' },
   { value: 'cron', label: 'Cron' },
 ]
-
-const AS_SET = "The agent's own setting"
 
 type Props = {
   state: State
@@ -65,21 +64,7 @@ export function ScheduleForm({ state, schedule, project, busy, onSave }: Props) 
           </label>
         ))}
       </fieldset>
-      {agent?.canChooseModel && (
-        <label>
-          <h3>Model</h3>
-          <input value={plan.model ?? ''} placeholder={AS_SET} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => change({ model: e.target.value })} />
-        </label>
-      )}
-      {agent && agent.efforts.length > 0 && (
-        <label>
-          <h3>Effort</h3>
-          <select value={plan.effort ?? ''} onChange={(e) => change({ effort: e.target.value })}>
-            <option value="">{AS_SET}</option>
-            {agent.efforts.map((level) => <option key={level} value={level}>{level}</option>)}
-          </select>
-        </label>
-      )}
+      {agent && <ModelChoice key={agent.id} agent={agent} model={plan.model} effort={plan.effort} onChange={change} />}
       <label>
         <h3>Project</h3>
         <select value={plan.project} onChange={(e) => change({ project: e.target.value })}>

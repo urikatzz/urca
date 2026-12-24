@@ -54,6 +54,10 @@ type Harness struct {
 	// is how to choose how hard it thinks. Without them the CLI's own settings hold.
 	Model  []string `json:"model,omitempty"`
 	Effort *Effort  `json:"effort,omitempty"`
+	// Models are the ids to choose from, for a CLI that cannot be asked for them.
+	Models []string `json:"models,omitempty"`
+	// ModelSource says how the CLI is asked for its models, if it can be.
+	ModelSource ModelSource `json:"-"`
 	// Context is how the CLI is told about its project, if it can be.
 	Context *Context `json:"context,omitempty"`
 	// RepaintsScreen is true for a CLI that draws its whole screen again when the
@@ -197,6 +201,25 @@ func hasPlace(args []string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, place) })
 }
 
+// ModelProtocol is how a CLI tells a program which models it has.
+type ModelProtocol string
+
+const (
+	ModelsFromClaude ModelProtocol = "claude"
+	ModelsFromCodex  ModelProtocol = "codex"
+	ModelsFromPi     ModelProtocol = "pi"
+	ModelsFromOMP    ModelProtocol = "omp"
+	ModelsFromHermes ModelProtocol = "hermes"
+	// ModelsFromLines is for a CLI that prints one id per line.
+	ModelsFromLines ModelProtocol = "lines"
+)
+
+// ModelSource starts a CLI to read its models. No model is called.
+type ModelSource struct {
+	Protocol ModelProtocol
+	Args     []string
+}
+
 // CommandProtocol is how a CLI answers a program that asks for its commands.
 type CommandProtocol string
 
@@ -249,6 +272,9 @@ func (h Harness) validate() error {
 	}
 	if len(h.Model) > 0 && !hasPlace(h.Model) {
 		return fmt.Errorf("harness %s: model needs {} where the model goes", h.ID)
+	}
+	if i := slices.IndexFunc(h.Models, func(m string) bool { return !validModel.MatchString(m) }); i >= 0 {
+		return fmt.Errorf("harness %s: %q is not the name of a model", h.ID, h.Models[i])
 	}
 	if h.Effort != nil && (!hasPlace(h.Effort.Args) || len(h.Effort.Levels) == 0) {
 		return fmt.Errorf("harness %s: effort needs levels, and args with {} where the level goes", h.ID)

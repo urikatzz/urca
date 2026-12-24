@@ -21,6 +21,7 @@ import (
 	"urca/internal/files"
 	"urca/internal/folders"
 	"urca/internal/harness"
+	"urca/internal/models"
 	"urca/internal/pictures"
 	"urca/internal/schedule"
 	"urca/internal/server"
@@ -96,6 +97,7 @@ func (a app) serve(args []string) error {
 	handler := server.New(access, manager,
 		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: folders.NewPicker(), IsRepository: worktree.IsRepository,
 			Commands: commands.NewCatalog(a.harnesses, home).List,
+			Models:   models.NewCatalog(a.harnesses, home).List,
 			Usage:    usage.NewMeter(a.harnesses, home).Read,
 			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures")),
 			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{},
