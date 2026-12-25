@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"urca/internal/commands"
 	"urca/internal/config"
@@ -35,6 +36,8 @@ type Catalog struct {
 	Harnesses func() []harness.Harness
 	Projects  Projects
 	Folders   FolderPicker
+	// LastRuns tells when a session was last started, by project folder.
+	LastRuns func() (map[string]time.Time, error)
 	// IsRepository reports whether a project can have worktrees.
 	IsRepository func(project string) bool
 	// Commands lists the slash commands of a harness in a folder.
@@ -43,7 +46,7 @@ type Catalog struct {
 	Models func(ctx context.Context, harnessID string) ([]models.Model, error)
 	// Usage reports how much of each plan is used.
 	Usage       func(ctx context.Context) []usage.Account
-	Pictures    Pictures
+	Attachments Attachments
 	Explorer    Explorer
 	Source      Source
 	Checks      Checks
@@ -75,7 +78,7 @@ func New(access *Access, sessions Sessions, catalog Catalog, page fs.FS) http.Ha
 	mux.HandleFunc("GET /api/sessions/{name}/checks", s.inFolder(s.checks))
 	mux.HandleFunc("POST /api/sessions/{name}/changes/{step}", access.SignedIn(s.change))
 	mux.HandleFunc("POST /api/sessions/{name}/messages", access.SignedIn(s.tell))
-	mux.HandleFunc("POST /api/pictures", access.SignedIn(s.addPicture))
+	mux.HandleFunc("POST /api/attachments", access.SignedIn(s.addAttachment))
 	mux.HandleFunc("GET /api/usage", access.SignedIn(s.usage))
 	mux.HandleFunc("GET /api/harnesses/{id}/models", access.SignedIn(s.models))
 	mux.HandleFunc("GET /api/schedules", access.SignedIn(s.listSchedules))
@@ -146,6 +149,8 @@ type harnessView struct {
 type projectView struct {
 	config.Project
 	Git bool `json:"git"`
+	// LastRun is left out for a project that was never used.
+	LastRun time.Time `json:"lastRun,omitzero"`
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
@@ -162,9 +167,13 @@ func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	if worktrees == nil {
 		worktrees = []session.Worktree{}
 	}
+	lastRuns, err := s.catalog.LastRuns()
+	if err != nil {
+		log.Printf("order the projects without their last runs: %v", err)
+	}
 	projects := []projectView{}
 	for _, p := range s.catalog.Projects.All() {
-		projects = append(projects, projectView{p, s.catalog.IsRepository(p.Path)})
+		projects = append(projects, projectView{p, s.catalog.IsRepository(p.Path), lastRuns[p.Path]})
 	}
 	harnesses := []harnessView{}
 	for _, h := range s.catalog.Harnesses() {

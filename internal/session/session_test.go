@@ -76,9 +76,9 @@ func (anyHarness) Find(id string) (harness.Harness, error) {
 }
 
 func TestWorktreeRules(t *testing.T) {
-	host, trees := &fakeHost{}, &fakeTrees{}
+	host, trees, runs := &fakeHost{}, &fakeTrees{}, fakeRuns{}
 	projects := func() []config.Project { return []config.Project{{Path: "/a"}, {Path: "/b"}} }
-	m := NewManager(host, anyHarness{}, projects, trees, noBriefs{})
+	m := NewManager(host, anyHarness{}, projects, trees, noBriefs{}, runs)
 
 	s, err := m.Launch(t.Context(), Order{HarnessID: "x", Project: "/a", NewWorktree: true})
 	if err != nil || s.Worktree != "/trees/x-1" || host.started[0].Worktree != s.Worktree {
@@ -89,6 +89,9 @@ func TestWorktreeRules(t *testing.T) {
 		if _, err := m.Launch(t.Context(), o); !errors.As(err, &refusal) {
 			t.Errorf("%+v: %v", o, err)
 		}
+	}
+	if len(runs) != 1 || !runs["/a"].Equal(s.StartedAt) {
+		t.Errorf("only the session that started counts as a run: %v", runs)
 	}
 	host.sessions = []Session{{Name: "s", Worktree: "/trees/x-1", Signals: Signals{LastOutput: time.Now()}}}
 	if _, err := m.RemoveWorktree(t.Context(), "/trees/x-1"); !errors.As(err, &refusal) || len(trees.removed) != 0 {
@@ -114,7 +117,7 @@ type listener struct {
 }
 
 func (l *listener) List(context.Context) ([]Session, error) { return l.sessions, nil }
-func (l *listener) Submit(_ context.Context, name, text string, _ ...string) error {
+func (l *listener) Submit(_ context.Context, name, text string, _ ...Attachment) error {
 	l.heard = append(l.heard, name+": "+text)
 	return nil
 }
@@ -123,7 +126,7 @@ func TestOnlyARunningAgentGetsMessages(t *testing.T) {
 	host := &listener{sessions: []Session{
 		{Name: "agent", HarnessID: "claude"}, {Name: "shell", HarnessID: shellID}, {Name: "over", HarnessID: "claude", Ended: true},
 	}}
-	m := NewManager(host, anyHarness{}, nil, nil, noBriefs{})
+	m := NewManager(host, anyHarness{}, nil, nil, noBriefs{}, fakeRuns{})
 	for name, ok := range map[string]bool{"agent": true, "shell": false, "over": false, "unknown": false} {
 		if err := m.Tell(t.Context(), name, "fix"); (err == nil) != ok {
 			t.Errorf("%s: %v", name, err)
@@ -151,7 +154,7 @@ func (messageHarness) Find(id string) (harness.Harness, error) {
 
 func TestStartsOnAMessage(t *testing.T) {
 	host := &fakeHost{}
-	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{}, noBriefs{})
+	m := NewManager(host, messageHarness{}, func() []config.Project { return []config.Project{{Path: "/a"}} }, &fakeTrees{}, noBriefs{}, fakeRuns{})
 	if _, err := m.Launch(t.Context(), Order{HarnessID: "starts", Project: "/a", Message: "fix the {} bug\nplease", Choices: harness.Choices{Model: "m"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -169,4 +172,11 @@ func TestStartsOnAMessage(t *testing.T) {
 	if err := m.Check(Order{HarnessID: "other", Project: "/a"}); err != nil {
 		t.Error(err)
 	}
+}
+
+type fakeRuns map[string]time.Time
+
+func (f fakeRuns) Started(project string, at time.Time) error {
+	f[project] = at
+	return nil
 }

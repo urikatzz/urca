@@ -193,21 +193,37 @@ type paste struct {
 }
 
 // pastes splits a message into what is pasted one after the other. A CLI attaches
-// a picture when a paste is only its path, as when a file is dragged into it.
-func pastes(text string, pictures []string) []paste {
-	var all []paste
-	for _, p := range pictures {
-		all = append(all, paste{p, pictureDelay}, paste{" ", enterDelay})
+// a picture when a paste is only its path, as when a file is dragged into it. The
+// paths of other files are part of the text, and the agent opens them itself.
+func pastes(text string, attached []session.Attachment) []paste {
+	var pictures []paste
+	var files []string
+	for _, a := range attached {
+		if a.Picture {
+			pictures = append(pictures, paste{a.Path, pictureDelay}, paste{" ", enterDelay})
+		} else {
+			files = append(files, a.Path)
+		}
+	}
+	isCommand := strings.HasPrefix(text, "/")
+	if len(files) > 0 {
+		paths := strings.Join(files, " ")
+		if isCommand {
+			text += " " + paths
+		} else {
+			// The words in front keep a CLI from taking the first path for a command.
+			text = strings.TrimLeft(text+"\n\nAttached files: "+paths, "\n")
+		}
 	}
 	switch {
 	case text == "":
-	case strings.HasPrefix(text, "/") && len(pictures) > 0:
+		return pictures
+	case isCommand && len(pictures) > 0:
 		// A command works only at the start.
-		all = append([]paste{{text + " ", enterDelay}}, all...)
+		return append([]paste{{text + " ", enterDelay}}, pictures...)
 	default:
-		all = append(all, paste{text, enterDelay})
+		return append(pictures, paste{text, enterDelay})
 	}
-	return all
 }
 
 // paste marks the text as a paste (-p), so that line breaks do not submit early.
@@ -217,16 +233,16 @@ func (h *Host) paste(ctx context.Context, name, text string) error {
 	return err
 }
 
-func (t *terminal) Submit(ctx context.Context, text string, pictures ...string) error {
+func (t *terminal) Submit(ctx context.Context, text string, attached ...session.Attachment) error {
 	if err := t.host.use(ctx, t); err != nil {
 		return err
 	}
-	return t.host.Submit(ctx, t.name, text, pictures...)
+	return t.host.Submit(ctx, t.name, text, attached...)
 }
 
 // Submit enters a whole message, also when nobody is viewing the session.
-func (h *Host) Submit(ctx context.Context, name, text string, pictures ...string) error {
-	for _, p := range pastes(text, pictures) {
+func (h *Host) Submit(ctx context.Context, name, text string, attached ...session.Attachment) error {
+	for _, p := range pastes(text, attached) {
 		if err := h.paste(ctx, name, p.text); err != nil {
 			return err
 		}

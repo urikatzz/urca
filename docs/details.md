@@ -2,10 +2,10 @@
 
 ## Sessions and tabs
 
-Tap **+** next to a project, then pick an agent, or Terminal for a plain shell.
-Sessions are listed under their project. Write in the box and tap Send. On a
-touch screen, the keys above the box go straight to the agent; on a Mac, click the
-terminal and use the keyboard. Closing the app leaves the agent running, and opening
+Tap a project, then pick an agent, or Terminal for a plain shell. The project you last
+started something in comes first. Sessions are listed under their project. Write in the
+box and tap Send. On a touch screen, the keys above the box go straight to the agent; on
+a Mac, click the terminal and use the keyboard. Closing the app leaves the agent running, and opening
 the session again shows it as it is now. **×** on the open tab ends the agent.
 
 On a wide screen, drag a tab into the terminal area to split it. The highlight shows
@@ -60,7 +60,7 @@ new branch `urca/<name>`.
 
 ## Project context
 
-Tap **+** next to a project, then **Project context**, to write down what every agent in it
+Tap a project, then **Project context**, to write down what every agent in it
 should know: instructions, and reference files of up to 30 MB each. It works like the
 projects of Claude. Each agent you start there gets it, also in a worktree and on a schedule.
 
@@ -115,11 +115,15 @@ Type `/` in the message box to see the agent's commands, then tap one. On a Mac,
 
 Urca asks Claude, Pi and OMP for their commands, so your own skills and commands are included. This calls no model. They are asked in your home folder, never in a project, because a project from somebody else could otherwise run code before you have said that you trust it. A project's own commands and skills come from reading its files, as do your Hermes skills and OpenCode commands. The agents' built-in commands also come from a list in `internal/commands/builtin.json`, which is the only source for Codex. An answer is kept for five minutes, and typing sends nothing to the Mac.
 
-## Pictures
+## Pictures and files
 
-Tap the picture button next to the message box, choose one or more pictures, and send them with your message. On a Mac you can also paste a picture or drop it on the terminal. It works with every agent whose model can see pictures.
+Tap **+** next to the message box, choose one or more pictures, PDFs, documents, sound recordings or other files, and send them with your message. On a Mac you can also paste files or drop them on the terminal. A file can have up to 100 MB.
 
-Large pictures are made smaller first. Photos are also saved again without their details, such as where they were taken. Urca keeps the files in `~/.local/state/urca/pictures`. Whenever you add a picture, those older than seven days are deleted. The agent sends a picture to its AI provider, like the rest of your message.
+An agent sees a picture directly, if its model can. For any other file, Urca adds its place on the Mac to your message, and the agent opens it with its own tools. So what works depends on the agent and on the programs you have: for a sound recording, for example, most need one that turns speech into text. An agent may first ask whether it can read the file.
+
+Large pictures are made smaller first. Photos are also saved again without their details, such as where they were taken. Other files are sent as they are, and so is a picture that your browser cannot open, such as HEIC in Chrome.
+
+Urca keeps the files in `~/.local/state/urca/pictures`. Whenever you add one, those older than seven days are deleted. What the agent reads goes to its AI provider, like the rest of your message.
 
 ## Plan limits
 

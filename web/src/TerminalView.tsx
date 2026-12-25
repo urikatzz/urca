@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from './api'
+import { AttachmentList } from './AttachmentList'
 import type { Status } from './connection'
 import { Icon } from './Icon'
 import { Screen } from './screen'
 import { isComplete, suggest, type Suggestion } from './suggest'
 import { Suggestions } from './Suggestions'
 import { useCommands } from './useCommands'
-import { usePictures } from './usePictures'
+import { useAttachments } from './useAttachments'
 
 // Drawn arrows, because Android's own are tiny.
 const KEYS: { label: ReactNode; name: string; data: string }[] = [
@@ -37,7 +38,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const holder = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const screen = useRef<Screen>(null)
-  const sending = useRef<{ text: string; pictures: string[] }>(null)
+  const sending = useRef<{ text: string; attachments: string[] }>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>('connecting')
   const [atBottom, setAtBottom] = useState(true)
@@ -53,8 +54,8 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const commands = useCommands(session.name, isCommand)
   const suggestions = isCommand && draft !== settled ? suggest(draft, commands ?? []) : []
   const listId = `commands-${session.name}`
-  const pictures = usePictures(session.name, setError)
-  const { remove: removePictures } = pictures
+  const attachments = useAttachments(session.name, setError)
+  const { remove: removeAttachments } = attachments
 
   const edit = (text: string): void => {
     setDraft(text)
@@ -73,8 +74,8 @@ export function TerminalView({ session, harnessName, children }: Props) {
   }, [draft, draftKey])
 
   // The screen lives longer than one render, so it reads the current function.
-  const removeSent = useRef(removePictures)
-  removeSent.current = removePictures
+  const removeSent = useRef(removeAttachments)
+  removeSent.current = removeAttachments
 
   useEffect(() => {
     const element = holder.current!
@@ -92,7 +93,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
         sending.current = null
         if (!sent) return
         setDraft((now) => (now === sent.text ? '' : now))
-        removeSent.current(sent.pictures)
+        removeSent.current(sent.attachments)
       },
     })
     screen.current = current
@@ -121,18 +122,18 @@ export function TerminalView({ session, harnessName, children }: Props) {
   }, [session.name, isShell])
 
   const send = (): void => {
-    if (sending.current !== null || pictures.uploading) return
+    if (sending.current !== null || attachments.uploading) return
     setError('')
-    const names = pictures.list.map((p) => p.name!)
-    if (screen.current?.submit(draft, names)) sending.current = { text: draft, pictures: pictures.list.map((p) => p.id) }
+    const names = attachments.list.map((a) => a.name!)
+    if (screen.current?.submit(draft, names)) sending.current = { text: draft, attachments: attachments.list.map((a) => a.id) }
     else setError('Not connected. Your message is kept here.')
   }
-  /** Takes pictures that were pasted or dropped. Returns false when there are none. */
+  /** Takes files that were pasted or dropped. Returns false when there are none. */
   const take = (data: DataTransfer): boolean => {
-    const files = [...data.files].filter((f) => f.type.startsWith('image/'))
+    const files = [...data.files]
     if (isShell || files.length === 0) return false
     setError('')
-    pictures.add(files)
+    attachments.add(files)
     box.current?.focus()
     return true
   }
@@ -165,34 +166,23 @@ export function TerminalView({ session, harnessName, children }: Props) {
           </button>
         ))}
       </div>
-      {pictures.list.length > 0 && (
-        <ul className="pictures" aria-label="Pictures to send">
-          {pictures.list.map((p, i) => (
-            <li key={p.id} className={p.name ? '' : 'uploading'}>
-              {p.thumbnail && <img src={p.thumbnail} alt={`Picture ${i + 1}`} />}
-              {!p.name && <span role="status" aria-label="Uploading" />}
-              <button aria-label={`Remove picture ${i + 1}`} onPointerDown={(e) => e.preventDefault()} onClick={() => pictures.remove([p.id])}><Icon name="close" /></button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AttachmentList list={attachments.list} remove={attachments.remove} />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
         {!isShell && (
           <>
             <input
               ref={chooser}
-              id={`pictures-${session.name}`}
+              id={`files-${session.name}`}
               type="file"
-              accept="image/*"
               multiple
               hidden
               onChange={(e) => {
                 setError('')
-                pictures.add(e.target.files ?? [])
-                e.target.value = '' // So that the same picture can be chosen again.
+                attachments.add(e.target.files ?? [])
+                e.target.value = '' // So that the same file can be chosen again.
               }}
             />
-            <button type="button" className="attach" aria-label="Add pictures" onClick={() => chooser.current?.click()}><Icon name="picture" /></button>
+            <button type="button" className="attach" aria-label="Add files or pictures" onClick={() => chooser.current?.click()}><Icon name="add" /></button>
           </>
         )}
         <textarea
@@ -204,7 +194,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
           aria-label={prompt}
           onChange={(e) => {
             // In an empty box the phone's Enter key answers the agent's question.
-            if (draft === '' && pictures.list.length === 0 && e.target.value === '\n') screen.current?.type('\r')
+            if (draft === '' && attachments.list.length === 0 && e.target.value === '\n') screen.current?.type('\r')
             else edit(e.target.value)
           }}
           role="combobox"
@@ -229,7 +219,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
             send()
           }}
         />
-        <button type="submit" aria-label="Send" disabled={pictures.uploading} onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
+        <button type="submit" aria-label="Send" disabled={attachments.uploading} onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
       </form>
     </section>
   )

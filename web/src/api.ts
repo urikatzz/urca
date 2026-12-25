@@ -16,7 +16,7 @@ export type Session = {
 }
 export type Worktree = { name: string; path: string; project: string }
 export type Harness = { id: string; name: string; canDelegate: boolean; /** It can start on a message. */ canSchedule: boolean; canChooseModel: boolean; /** How hard it can be told to think. */ efforts: string[] }
-export type Project = { name: string; path: string; git: boolean }
+export type Project = { name: string; path: string; git: boolean; /** When a session was last started in it, if ever. */ lastRun?: string }
 export type State = { sessions: Session[]; harnesses: Harness[]; projects: Project[]; worktrees: Worktree[]; /** This browser runs on the Mac itself. */ atMac: boolean }
 
 export class SignedOut extends Error {}
@@ -52,11 +52,11 @@ export const removeWorktree = async (path: string): Promise<string> =>
 export const loadCommands = async (name: string): Promise<Command[]> =>
   (await call(`/api/sessions/${encodeURIComponent(name)}/commands`)).json()
 export const loadUsage = async (): Promise<Account[]> => (await call('/api/usage')).json()
-// A phone away from home can be slow.
-const UPLOAD_TIMEOUT = 120_000
+// A phone away from home can be slow, and a recording can be large.
+const UPLOAD_TIMEOUT = 600_000
 /** Returns the name to send with the message. */
-export const uploadPicture = async (content: Blob, signal: AbortSignal): Promise<string> =>
-  (await (await call('/api/pictures', { method: 'POST', body: content, signal }, UPLOAD_TIMEOUT)).json()).name
+export const uploadAttachment = async (name: string, content: Blob, signal: AbortSignal): Promise<string> =>
+  (await (await call(`/api/attachments?${new URLSearchParams({ name })}`, { method: 'POST', body: content, signal }, UPLOAD_TIMEOUT)).json()).name
 export const stop = async (name: string): Promise<void> =>
   void (await call(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' }))
 

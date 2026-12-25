@@ -2,7 +2,8 @@
 const MOST_PIXELS = 2576
 const THUMBNAIL = 112
 
-export type Prepared = { content: Blob; thumbnail: string }
+/** There is no thumbnail for a picture that this browser cannot open. */
+export type Prepared = { content: Blob; thumbnail?: string }
 
 /** Size that fits in a square of `most`, without enlarging. */
 export function fitInside(width: number, height: number, most: number): { width: number; height: number } {
@@ -19,14 +20,15 @@ function draw(image: ImageBitmap, most: number): HTMLCanvasElement {
 
 /**
  * Makes a picture ready to upload. A photo is drawn again, which also leaves out
- * where and when it was taken.
+ * where and when it was taken. One that cannot be opened here goes as it is,
+ * because the Mac may have a program for it.
  */
 export async function prepare(file: Blob): Promise<Prepared> {
   let image: ImageBitmap
   try {
     image = await createImageBitmap(file)
   } catch {
-    throw new Error('This picture cannot be opened here. Use a JPEG, PNG, WebP or GIF.')
+    return { content: file }
   }
   try {
     const thumbnail = draw(image, THUMBNAIL).toDataURL('image/webp', 0.7)

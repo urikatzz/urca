@@ -34,8 +34,8 @@ type viewerMessage struct {
 	Cols  int    `json:"cols"`
 	Rows  int    `json:"rows"`
 	Lines int    `json:"lines"`
-	// Pictures are names that the server gave when they were uploaded.
-	Pictures []string `json:"pictures"`
+	// Attachments are names that the server gave when they were uploaded.
+	Attachments []string `json:"attachments"`
 }
 
 type controlMessage struct {
@@ -63,16 +63,16 @@ func (s *server) terminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxMessage)
-	v := &viewer{conn: conn, term: term, output: newBatch(), pictures: s.catalog.Pictures}
+	v := &viewer{conn: conn, term: term, output: newBatch(), attachments: s.catalog.Attachments}
 	v.serve(r.Context(), rows)
 }
 
 // viewer connects one browser to one terminal.
 type viewer struct {
-	conn     *websocket.Conn
-	term     session.Terminal
-	output   *batch
-	pictures Pictures
+	conn        *websocket.Conn
+	term        session.Terminal
+	output      *batch
+	attachments Attachments
 }
 
 func (v *viewer) serve(ctx context.Context, rows int) {
@@ -198,16 +198,16 @@ func (v *viewer) handle(ctx context.Context, m viewerMessage) error {
 		_, err := v.term.Write([]byte(m.Data))
 		return err
 	case "submit":
-		var paths []string
-		for _, name := range m.Pictures {
-			path, err := v.pictures.Path(name)
+		var attached []session.Attachment
+		for _, name := range m.Attachments {
+			found, err := v.attachments.Find(name)
 			if err != nil {
 				v.control(ctx, controlMessage{Type: "error", Error: err.Error()})
 				return nil
 			}
-			paths = append(paths, path)
+			attached = append(attached, found)
 		}
-		if err := v.term.Submit(ctx, m.Data, paths...); err != nil {
+		if err := v.term.Submit(ctx, m.Data, attached...); err != nil {
 			return err
 		}
 		v.control(ctx, controlMessage{Type: "submitted"})

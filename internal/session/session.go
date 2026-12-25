@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"slices"
 	"time"
 
@@ -70,6 +71,13 @@ type Spec struct {
 	RepaintsScreen bool
 }
 
+// Attachment is a file that goes with a message.
+type Attachment struct {
+	Path string
+	// Picture is true for a kind of picture that agents can see.
+	Picture bool
+}
+
 // Terminal is one viewer of a session. Closing it leaves the session running.
 type Terminal interface {
 	io.ReadWriteCloser
@@ -78,8 +86,8 @@ type Terminal interface {
 	Use(ctx context.Context) error
 	// History returns the lines that scrolled off before this viewer attached.
 	History(ctx context.Context) ([]byte, error)
-	// Submit enters a whole message and presses Enter. Pictures are paths of files.
-	Submit(ctx context.Context, text string, pictures ...string) error
+	// Submit enters a whole message and presses Enter.
+	Submit(ctx context.Context, text string, attached ...Attachment) error
 	// Scroll moves inside a full-screen CLI. Negative lines scroll up.
 	Scroll(ctx context.Context, lines int) error
 	// OwnsScroll reports whether the CLI, not the viewer, has to scroll.
@@ -93,7 +101,7 @@ type Host interface {
 	Stop(ctx context.Context, name string) error
 	Attach(ctx context.Context, name string, cols, rows int) (Terminal, error)
 	// Submit enters a whole message and presses Enter, with or without a viewer.
-	Submit(ctx context.Context, name, text string, pictures ...string) error
+	Submit(ctx context.Context, name, text string, attached ...Attachment) error
 }
 
 // Harnesses finds installed CLIs.
@@ -142,17 +150,23 @@ type Briefs interface {
 	Brief(project string) (harness.Brief, error)
 }
 
+// Runs remembers when sessions were started.
+type Runs interface {
+	Started(project string, at time.Time) error
+}
+
 // Manager applies Urca's rules on top of a Host.
 type Manager struct {
 	Rules
 	host      Host
 	worktrees Worktrees
 	briefs    Briefs
+	runs      Runs
 }
 
 // NewManager wires a Manager.
-func NewManager(host Host, harnesses Harnesses, projects func() []config.Project, worktrees Worktrees, briefs Briefs) *Manager {
-	return &Manager{Rules: NewRules(harnesses, projects), host: host, worktrees: worktrees, briefs: briefs}
+func NewManager(host Host, harnesses Harnesses, projects func() []config.Project, worktrees Worktrees, briefs Briefs, runs Runs) *Manager {
+	return &Manager{Rules: NewRules(harnesses, projects), host: host, worktrees: worktrees, briefs: briefs, runs: runs}
 }
 
 // Launch starts a harness in a configured project or in one of its worktrees.
@@ -189,6 +203,10 @@ func (m *Manager) Launch(ctx context.Context, o Order) (Session, error) {
 			err = errors.Join(err, cleanup)
 		}
 		return Session{}, err
+	}
+	// This only orders the project list, so the session is fine without it.
+	if err := m.runs.Started(s.Project, s.StartedAt); err != nil {
+		log.Printf("remember the last run: %v", err)
 	}
 	return s, nil
 }

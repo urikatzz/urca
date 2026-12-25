@@ -86,9 +86,9 @@ export class Screen {
   }
 
   /** Sends a whole message. Returns false when offline. */
-  submit(text: string, pictures: string[]): boolean {
+  submit(text: string, attachments: string[]): boolean {
     this.scrollToBottom()
-    return this.connection.send({ type: 'submit', data: text, pictures })
+    return this.connection.send({ type: 'submit', data: text, attachments })
   }
 
   scrollToBottom(): void {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/mdp/qrterminal/v3"
 
+	"urca/internal/attachments"
 	"urca/internal/autostart"
 	"urca/internal/background"
 	"urca/internal/checks"
@@ -22,7 +23,7 @@ import (
 	"urca/internal/folders"
 	"urca/internal/harness"
 	"urca/internal/models"
-	"urca/internal/pictures"
+	"urca/internal/recent"
 	"urca/internal/schedule"
 	"urca/internal/server"
 	"urca/internal/session"
@@ -92,15 +93,17 @@ func (a app) serve(args []string) error {
 	}
 	projects := a.projects()
 	backgrounds := background.NewStore(a.paths.Context)
-	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)), backgrounds)
+	runs := recent.NewFile(a.paths.Runs)
+	manager := session.NewManager(host, a.harnesses, projects.All, worktree.NewStore(filepath.Join(home, worktreeFolder)), backgrounds, runs)
 	access := server.NewAccess(token, a.config.Owner, a.config.PublicOrigin, *port)
 	handler := server.New(access, manager,
-		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, Folders: folders.NewPicker(), IsRepository: worktree.IsRepository,
+		server.Catalog{Harnesses: a.harnesses.Installed, Projects: projects, LastRuns: runs.LastRuns, Folders: folders.NewPicker(), IsRepository: worktree.IsRepository,
 			Commands: commands.NewCatalog(a.harnesses, home).List,
 			Models:   models.NewCatalog(a.harnesses, home).List,
 			Usage:    usage.NewMeter(a.harnesses, home).Read,
-			Pictures: pictures.NewStore(filepath.Join(a.paths.State, "pictures")),
-			Explorer: files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{},
+			// The folder is older than the other kinds of files.
+			Attachments: attachments.NewStore(filepath.Join(a.paths.State, "pictures")),
+			Explorer:    files.Reader{}, Source: source.Repository{}, Checks: checks.GitHub{},
 			Schedules: a.schedules(), Backgrounds: backgrounds}, page)
 
 	// Loopback only: other devices have to come through Tailscale Serve.

@@ -1,24 +1,11 @@
 import { useState } from 'react'
-import { folderName, type Session, type State } from './api'
+import type { State } from './api'
 import { draggable } from './drag'
 import { Icon } from './Icon'
+import { group } from './projects'
 import { SessionLabel } from './SessionLabel'
 
 const SEARCH_FROM = 10
-
-type Group = { name: string; path: string; sessions: Session[] }
-
-/** All projects in alphabetical order, so they stay put. */
-function group({ projects, sessions }: State): Group[] {
-  const groups = new Map<string, Group>()
-  for (const p of projects) groups.set(p.path, { ...p, sessions: [] })
-  for (const s of sessions) {
-    // A project can be taken off the list while its sessions still run.
-    if (!groups.has(s.project)) groups.set(s.project, { name: folderName(s.project), path: s.project, sessions: [] })
-    groups.get(s.project)!.sessions.push(s)
-  }
-  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
 
 type Props = {
   state: State
@@ -31,7 +18,7 @@ type Props = {
 
 export function ProjectList({ state, shown, onOpen, onDrag, onStart }: Props) {
   const [search, setSearch] = useState('')
-  const groups = group(state)
+  const groups = group(state.projects, state.sessions)
   const matches = groups.filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase()))
   const active = matches.filter((g) => g.sessions.length > 0)
   const rest = matches.filter((g) => g.sessions.length === 0)
@@ -52,10 +39,9 @@ export function ProjectList({ state, shown, onOpen, onDrag, onStart }: Props) {
           <h2>Open</h2>
           {active.map((g) => (
             <div key={g.path} className="group">
-              <div className="project">
-                <strong>{g.name}</strong>
-                <button className="square" aria-label={`New session in ${g.name}`} onClick={() => onStart(g.path)}><Icon name="add" /></button>
-              </div>
+              <button className="project" aria-label={`New session in ${g.name}`} onClick={() => onStart(g.path)}>
+                <strong>{g.name}</strong><Icon name="add" />
+              </button>
               <ul className="sessions">
                 {g.sessions.map((s) => (
                   <li key={s.name} {...draggable(s.name, onDrag)}>
