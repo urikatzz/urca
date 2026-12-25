@@ -159,6 +159,8 @@ dialog::backdrop { background: rgb(2 10 14 / .7); }
 .screen-frame { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--deep); }
 .screen { position: absolute; inset: 0 0 auto; height: 100%; isolation: isolate; padding: 6px 8px; touch-action: none; }
 .latest { position: absolute; z-index: 1; right: 12px; bottom: 12px; border-radius: 22px; background: var(--ink); color: var(--deep); font-size: 14px; font-weight: 650; }
+.selectable { flex: 1; min-height: 0; margin: 0 -18px; padding: 10px 18px; overflow-y: auto; overscroll-behavior: contain; background: var(--deep); font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.selectable mark { background: var(--raised); color: inherit; }
 .suggestions { position: absolute; z-index: 2; inset: auto 8px 8px; max-height: min(330px, 100% - 16px); margin: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--lifted); border-radius: 14px; background: var(--sea); box-shadow: 0 10px 40px rgb(0 0 0 / .5); }
 p.suggestions { padding: 14px; }
 .suggestions li { display: grid; gap: 1px; padding: 9px 14px; cursor: pointer; }

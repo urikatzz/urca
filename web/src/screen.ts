@@ -2,6 +2,8 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import { Connection, type Status } from './connection'
+import { screenText, type ScreenText } from './screenText'
+import { touchHold } from './touchHold'
 import { touchScroll } from './touchScroll'
 
 const REMOTE_SCROLL_EVERY = 50
@@ -13,6 +15,8 @@ export type ScreenEvents = {
   atBottom(atBottom: boolean): void
   /** The owner tapped the terminal on a touch screen. */
   tap(): void
+  /** The owner held a finger on the terminal, to select in its text. */
+  hold(text: ScreenText): void
 }
 
 /** The terminal picture of one session, joined to its connection. */
@@ -20,6 +24,7 @@ export class Screen {
   private readonly terminal: Terminal
   private readonly fitAddon = new FitAddon()
   private readonly connection: Connection
+  private readonly stopHold: () => void
   private readonly stopTouch: () => void
   private readonly disposed = new AbortController()
   private readonly touch = matchMedia('(pointer: coarse)').matches
@@ -73,6 +78,7 @@ export class Screen {
       this.scroll(event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY / this.lineHeight() : event.deltaY)
       return false
     })
+    this.stopHold = touchHold(element, (y) => events.hold(screenText(this.terminal.buffer.active, this.rowAt(y))))
     this.stopTouch = touchScroll(element, () => this.lineHeight(), (lines) => {
       this.scroll(lines)
       report()
@@ -122,6 +128,7 @@ export class Screen {
   dispose(): void {
     window.clearTimeout(this.scrollTimer)
     this.disposed.abort()
+    this.stopHold()
     this.stopTouch()
     this.connection.close()
     this.terminal.dispose()
@@ -173,6 +180,12 @@ export class Screen {
   private lineHeight(): number {
     const screen = this.element.querySelector('.xterm-screen')
     return (screen?.clientHeight ?? 0) / this.terminal.rows || 16
+  }
+
+  /** The row of the buffer at a height on the page. */
+  private rowAt(clientY: number): number {
+    const top = this.element.querySelector('.xterm-screen')?.getBoundingClientRect().top ?? 0
+    return this.terminal.buffer.active.viewportY + Math.floor((clientY - top) / this.lineHeight())
   }
 
   private scroll(wanted: number): void {

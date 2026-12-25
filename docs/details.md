@@ -21,6 +21,7 @@ Chrome it can be installed as an app.
 
 The same session can be open on the phone and the Mac. It takes the size of the one you
 used last. On a phone, tapping the terminal opens the keyboard for the message box.
+Press and hold the terminal to select and copy its text.
 
 Every session of a project is a tab above the terminal. A tab shows what the agent
 says it is working on, or the first message you sent it. The spinner means that the

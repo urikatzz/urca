@@ -4,6 +4,8 @@ import { AttachmentList } from './AttachmentList'
 import type { Status } from './connection'
 import { Icon } from './Icon'
 import { Screen } from './screen'
+import type { ScreenText } from './screenText'
+import { SelectText } from './SelectText'
 import { isComplete, suggest, type Suggestion } from './suggest'
 import { Suggestions } from './Suggestions'
 import { useCommands } from './useCommands'
@@ -43,6 +45,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
   const [status, setStatus] = useState<Status>('connecting')
   const [atBottom, setAtBottom] = useState(true)
   const [error, setError] = useState('')
+  const [selecting, setSelecting] = useState<ScreenText>()
   const isShell = session.harness === 'terminal'
   const prompt = isShell ? 'Type a command' : `Message ${harnessName}`
   const draftKey = `urca-draft-${session.name}`
@@ -83,6 +86,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
       status: setStatus,
       atBottom: setAtBottom,
       tap: () => box.current?.focus(),
+      hold: setSelecting,
       error: (message) => {
         sending.current = null
         setError(message)
@@ -221,6 +225,7 @@ export function TerminalView({ session, harnessName, children }: Props) {
         />
         <button type="submit" aria-label="Send" disabled={attachments.uploading} onPointerDown={(e) => e.preventDefault()}><Icon name="up" /></button>
       </form>
+      {selecting && <SelectText text={selecting} onClose={() => setSelecting(undefined)} />}
     </section>
   )
 }
